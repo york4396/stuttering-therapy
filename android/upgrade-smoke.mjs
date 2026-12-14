@@ -1,0 +1,88 @@
+// Compare signed APKs and exercise a real v1 -> next page transition. This
+// simulates WebView storage, not Android's package installer or a real phone.
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { join } from 'node:path'
+import { chromium } from 'playwright'
+
+const [before, after] = process.argv.slice(2)
+assert.ok(before && after, '用法：node android/upgrade-smoke.mjs 旧版.apk 新版.apk')
+const tools = process.env.ANDROID_HOME
+  ? join(process.env.ANDROID_HOME, 'build-tools', '35.0.0')
+  : '.android-build/android-15'
+function run(bin, ...args) {
+  return execFileSync(bin, args, {encoding:'utf8', maxBuffer: 12e6})
+}
+function inspect(apk) {
+  const cert = run(join(tools,'apksigner'),'verify','--print-certs',apk)
+    .match(/Signer #1 certificate SHA-256 digest: ([a-f0-9]{64})/i)?.[1]
+  const manifest = run(join(tools,'aapt2'),'dump','badging',apk)
+  const info = manifest.match(/^package: name='([^']+)' versionCode='(\d+)'/)
+  assert.equal(info?.[1], 'local.manmanshuo.practice', '不是原应用的直接升级包')
+  assert.ok(cert, '无法核验签名')
+  const html = run('unzip','-p',apk,'assets/index.html')
+  assert.match(html, /Content-Security-Policy" content="default-src 'none'/)
+  assert.ok(run('unzip','-p',apk,'classes.dex').includes('https://appassets.androidplatform.net/'), '本地网页来源发生变化')
+  return {cert, code:Number(info[2]), html}
+}
+const old = inspect(before)
+const next = inspect(after)
+assert.equal(next.cert, old.cert, '签名不匹配，不能覆盖更新')
+assert.ok(next.code > old.code, '新版版本号必须递增')
+const browser = await chromium.launch({channel:'chrome'})
+try {
+  const ctx = await browser.newContext({locale:'zh-CN',isMobile:true,hasTouch:true,viewport:{width:360,height:780}})
+  const page = await ctx.newPage()
+  page.setDefaultTimeout(4000)
+  const errors = []
+  page.on('pageerror', e => errors.push(e.message))
+  await page.addInitScript(()=>{
+    window.ManmanAndroid = {
+      silence(){}, speak(){}, saveNotes(text){window.saved = text}
+    }
+  })
+  const origin = 'https://appassets.androidplatform.net/'
+  let html = old.html
+  await ctx.route(origin, route => route.fulfill({contentType:'text/html;charset=utf-8',body:html}))
+  await ctx.setOffline(true)
+  const click = name => page.getByRole('button',{name,exact:true}).click()
+  const records = async () => page.evaluate(() => JSON.parse(localStorage.getItem('manmanshuo-v1-records')))
+  const prefs = async () => page.evaluate(() => JSON.parse(localStorage.getItem('manmanshuo-v1-prefs')))
+  async function practice(note) {
+    await click(/^(开始|继续)练习$/)
+    await click('结束本项')
+    await page.locator('textarea').fill(note)
+    await click('保存并退出')
+  }
+  await page.goto(origin)
+  await click('设置')
+  await page.getByRole('switch',{name:'显示练习计时'}).click()
+  await page.locator('select').selectOption('0.75')
+  await click('完成')
+  await practice('升级前的笔记')
+  const prior = await records()
+  const settings = await prefs()
+  assert.equal(prior.length, 1)
+  assert.equal(settings.showTimer, false)
+  assert.equal(settings.speed, 0.75)
+  html = next.html
+  await page.reload()
+  await click('练习记录')
+  assert.match(await page.locator('.entry').innerText(),/升级前的笔记/)
+  assert.deepEqual(await records(), prior)
+  assert.deepEqual(await prefs(), settings)
+  await click('今日练习')
+  await practice('升级后的笔记')
+  await page.reload()
+  await click('练习记录')
+  await click('导出全部')
+  const exported = await page.evaluate(()=>window.saved)
+  assert.match(exported,/升级前的笔记/)
+  assert.match(exported,/升级后的笔记/)
+  assert.deepEqual((await records()).slice(1), prior)
+  assert.deepEqual(await prefs(), settings)
+  assert.deepEqual(errors,[])
+  console.log('升级检查通过：同包名、同证书、版本 ' + old.code + ' → ' + next.code + '，旧笔记、偏好、新记录和导出正常。')
+} finally {
+  await browser.close()
+}

@@ -1,0 +1,74 @@
+plugins {
+    id 'com.android.application' version '8.11.1'
+}
+
+android {
+    namespace 'local.manmanshuo.practice'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'local.manmanshuo.practice'
+        minSdk 26
+        targetSdk 36
+        versionCode 2
+        versionName '1.1.0'
+        buildConfigField 'String', 'UPDATE_PAGE', '""'
+    }
+
+    flavorDimensions += 'distribution'
+    productFlavors {
+        direct {
+            dimension 'distribution'
+            def releaseRepo = new groovy.json.JsonSlurper().parse(file('repository.json')).name
+            if (!(releaseRepo ==~ /[a-zA-Z0-9_-]{1,39}\/[a-zA-Z0-9_-]{1,100}/)) {
+                throw new GradleException('无效的更新仓库地址')
+            }
+            buildConfigField 'String', 'UPDATE_PAGE', '"https://github.com/' + releaseRepo + '/releases/latest"'
+            def buildNumber = providers.gradleProperty('directBuild').orNull
+            if (buildNumber != null) {
+                versionCode buildNumber.toInteger()
+                versionName "1.1.${buildNumber.toInteger() - 2}"
+            }
+            manifestPlaceholders = [launcher: 'local.manmanshuo.practice.MainActivity', appName: '慢慢说']
+        }
+        play {
+            dimension 'distribution'
+            applicationIdSuffix '.play'
+            manifestPlaceholders = [launcher: 'local.manmanshuo.practice.PlayActivity', appName: '慢慢说 · Play']
+        }
+    }
+    sourceSets {
+        main {
+            res.srcDirs = ['build/offline/res']
+            assets.srcDirs = ['build/offline/assets']
+        }
+    }
+    buildFeatures { buildConfig true }
+}
+
+dependencies {
+    playImplementation 'com.google.android.play:app-update:2.1.0'
+}
+
+// Package the same self-contained page in both variants, including the offline CSP.
+def outputDir = layout.buildDirectory.dir('offline')
+def prepareOffline = tasks.register('prepareOffline') {
+    def page = file('../慢慢说.html')
+    def icon = file('../public/icon-192.png')
+    inputs.files(page, icon)
+    outputs.dir(outputDir)
+    doLast {
+        def csp = "default-src 'none'; img-src data:; media-src blob:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src 'none'; form-action 'none'; base-uri 'none'"
+        def html = page.getText('UTF-8')
+        if (!html.contains('<head>')) throw new GradleException('Missing <head> in offline HTML')
+        def index = outputDir.get().file('assets/index.html').asFile
+        index.parentFile.mkdirs()
+        index.setText(html.replace('<head>', '<head><meta http-equiv="Content-Security-Policy" content="' + csp + '">'), 'UTF-8')
+        copy {
+            from icon
+            into outputDir.get().dir('res/mipmap-xxxhdpi')
+            rename { 'icon.png' }
+        }
+    }
+}
+tasks.named('preBuild').configure { dependsOn prepareOffline }

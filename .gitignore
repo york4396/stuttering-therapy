@@ -1,0 +1,35 @@
+node_modules/
+dist/
+.work-records/
+.DS_Store
+playwright-report/
+test-results/
+.vite/
+*.tsbuildinfo
+
+.android-build/
+android/.gradle/
+android/build/
+android/local.properties
+*.jks
+*.p12
+*.keystore
+
+# Generated installation files are distributed through GitHub Releases.
+*.apk
+*.aab
+*.apks
+*.idsig
+/慢慢说.html
+
+# Local credentials, environment configuration and captured practice data.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.mobileprovision
+*.log
+*.local
+慢慢说-练习记录*.txt
