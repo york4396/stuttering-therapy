@@ -16,10 +16,10 @@ function gh(...args) {
 }
 
 export function validateRepo(repo, name, id) {
-  if (repo.full_name !== name || repo.private !== true || repo.visibility !== 'private'
+  if (repo.full_name !== name || repo.private !== false || repo.visibility !== 'public'
       || repo.archived || repo.fork || !repo.permissions?.admin || !Number.isSafeInteger(id)
       || repo.id !== id) {
-    throw new Error('仓库身份、私有状态或管理权限不符合要求。已停止上传。')
+    throw new Error('仓库身份、公开状态或管理权限不符合要求。已停止上传。')
   }
 }
 
@@ -38,8 +38,8 @@ async function publish() {
   const verify = () => validateRepo(JSON.parse(gh('api','repos/'+name)),name,id)
   verify()
   const commit = revision()
-  const page = 'https://github.com/'+name+'/releases/latest'
-  console.log('将向私有仓库 '+name+' 发布对应源码 '+commit.slice(0,8)+' 的签名 APK。')
+  const api = 'https://api.github.com/repos/'+name+'/releases/latest'
+  console.log('将向公开仓库 '+name+' 发布对应源码 '+commit.slice(0,8)+' 的签名 APK。')
   if (!process.argv.includes('--publish')) {
     const rl = createInterface({input:process.stdin,output:process.stdout})
     let confirm
@@ -61,11 +61,11 @@ async function publish() {
   const manifest = execFileSync(sdk+'/build-tools/35.0.0/aapt2',['dump','badging',asset],{encoding:'utf8'})
   const match = manifest.match(/^package: name='local\.manmanshuo\.practice' versionCode='(\d+)' versionName='([^']+)'/)
   if (!match || Number(match[1]) <= minimum) throw new Error('安装包版本检查失败。')
-  execFileSync(process.execPath, ['android/smoke.mjs',asset,page], {stdio:'inherit'})
+  execFileSync(process.execPath, ['android/smoke.mjs',asset,api], {stdio:'inherit'})
   const sha = createHash('sha256').update(readFileSync(asset)).digest('hex')
   const tag = 'android-'+match[1]
   const download = 'https://github.com/'+name+'/releases/download/'+tag+'/manmanshuo.apk'
-  const notes = '**[下载慢慢说 v'+match[2]+' 安卓安装包]('+download+')**\n\n请在手机上打开 manmanshuo.apk 安装。已安装旧版时请选择「更新」，保留原应用和数据。以后可在「设置 → 查看新版」返回最新发布页。\n\n[查看本版源码](https://github.com/'+name+'/tree/'+commit+')\n\nSHA-256 '+sha
+  const notes = '**[下载慢慢说 v'+match[2]+' 安卓安装包]('+download+')**\n\n请在手机上打开 manmanshuo.apk 安装。已安装旧版时请选择「更新」，保留原应用和数据。v1.1.3 及更早版本请先手动覆盖安装一次。之后点「设置 → 一键更新」，即可在应用内下载，再按安卓提示确认安装。\n\n[查看本版源码](https://github.com/'+name+'/tree/'+commit+')\n\nSHA-256 '+sha
   if (commit !== revision()) throw new Error('打包期间源码发生变化，请重新构建。')
   verify()
   gh('release','create',tag,asset,'--repo',name,'--target',commit,'--latest','--title','慢慢说 v'+match[2],'--notes',notes)
@@ -73,10 +73,10 @@ async function publish() {
   const apk = release.assets.find(entry=>entry.name==='manmanshuo.apk')
   const tagCommit = gh('api','repos/'+name+'/commits/'+tag,'--jq','.sha')
   if (release.tag_name !== tag || tagCommit !== commit || apk?.state !== 'uploaded' || apk.digest !== 'sha256:'+sha) {
-    throw new Error('未核实最新版本、源码提交和服务器校验值，请检查私有仓库。')
+    throw new Error('未核实最新版本、源码提交和服务器校验值，请检查公开仓库。')
   }
   copyFileSync(asset,'慢慢说.apk')
-  console.log('已验证私有更新 v'+match[2]+'。请在手机浏览器登录有权访问的账号，打开 '+page)
+  console.log('已验证公开更新 v'+match[2]+'。手机可点「设置 → 一键更新」，首次安装请打开 '+download)
 }
 
 if (resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

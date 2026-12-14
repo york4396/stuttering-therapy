@@ -17,7 +17,7 @@ import com.google.android.play.core.install.model.AppUpdateType;
 import com.google.android.play.core.install.model.InstallErrorCode;
 import com.google.android.play.core.install.model.UpdateAvailability;
 
-public final class PlayActivity extends MainActivity {
+public final class PlayActivity extends PracticeActivity {
     private static final int UPDATE = 3;
     private static final String IN_PROGRESS = "playUpdateStarted";
     private AppUpdateManager manager;

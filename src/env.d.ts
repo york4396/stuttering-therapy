@@ -5,9 +5,9 @@ interface Window {
     version: () => string
     checkForUpdate: () => void
   }
+  ManmanUpdate?: { start: () => void }
   ManmanAndroid?: {
     version?: () => string
-    updatePage?: () => string
     saveNotes: (text: string) => void
   }
   ManmanAudio?: {

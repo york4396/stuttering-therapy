@@ -8,11 +8,13 @@
 
 ## 安卓手机
 
-### 从私有仓库更新（推荐）
+### 手机一键更新
 
-1. 先在手机浏览器登录有权限的 GitHub 账号，打开[固定下载页](https://github.com/york4396/stuttering-therapy/releases/latest)。若显示 404，先检查登录状态和账号。手机和电脑无需连接同一个网络。
-2. 旧版首次更新前，可在「练习记录 → 导出全部」保留一份可阅读的文本。先保存正在进行的练习。点击发布页顶部的安卓安装包链接，打开 `manmanshuo.apk`，在系统提示中选择「更新」。若系统要求卸载、提示签名冲突或安全风险，请停止，保留原应用和数据。
-3. 打开「慢慢说 → 设置」，确认版本号和练习记录。以后点「查看新版」就能打开同一页面。浏览器负责登录和下载，安装由安卓系统确认。手机中的练习记录和笔记不会随应用上传。未保存的练习进度不会跨更新保留。
+1. 首次安装或还在使用 v1.1.3 及更早版本时，先保存练习，再用手机[下载最新版 APK](https://github.com/york4396/stuttering-therapy/releases/latest/download/manmanshuo.apk)，打开并按系统提示安装。已有直装版请选择「更新」，不要卸载或清除数据。若出现签名冲突或安全风险提示，请停止安装。
+2. 从 v1.1.4 起，打开「慢慢说 → 设置 → 一键更新」。应用会检查版本，有新版时自动下载，显示进度并核对文件大小、SHA-256、包名、版本和签名。手机和电脑无需连接同一个网络，手机能访问 GitHub 即可，无需登录。
+3. 首次更新时，若安卓询问是否允许「慢慢说」安装应用，授权后返回，在系统弹窗中点「更新」。下载时可以取消，失败时保留当前版本。升级后可在「设置」查看版本号。
+
+更新会保留手机上已保存的练习记录和笔记。未保存的进度可能丢失。可先在「练习记录 → 导出全部」保存一份可阅读的文本。应用只在点击更新时向 GitHub 请求版本和安装包，练习内容及录音不会上传。
 
 项目源码在本仓库的 `main` 分支，安装包在 [Releases](https://github.com/york4396/stuttering-therapy/releases)。从 v1.1.2 开始，每个发布页都能找到对应的源码提交和 APK 校验值。源码、安装包均不包含签名私钥、GitHub 凭据或手机上的练习记录。
 
@@ -101,7 +103,7 @@ Play 版的应用名是「慢慢说 · Play」。开发者发布内部测试版�
 
 ## 安卓构建
 
-本地使用 JDK 17、Android SDK Platform 36 和 Build Tools 35.0.0。设置 `ANDROID_HOME`，或复用本机项目内的 SDK 缓存。构建使用 Gradle 8.13。两种构建都嵌入离线 HTML，未声明联网权限。导出使用系统文档选择器，安卓端录音及播放使用系统原生 AudioRecord 和 AudioTrack，音频仅保存在内存中。
+本地使用 JDK 17、Android SDK Platform 36 和 Build Tools 35.0.0。设置 `ANDROID_HOME`，或复用本机项目内的 SDK 缓存。构建使用 Gradle 8.13。两种构建都嵌入离线 HTML，禁止 WebView 加载网络内容。直装版单独声明联网和请求安装权限，Play 版由 Google Play 负责更新。导出使用系统文档选择器，安卓端录音及播放使用系统原生 AudioRecord 和 AudioTrack，音频仅保存在内存中。
 
 运行 `npm run android` 时，[离线语音准备脚本](scripts/offline-voice.mjs) 从 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx/releases/tag/v2.0.3) 下载固定版本的 Android 运行库及小雅中文模型，核对 SHA-256 后缓存到忽略目录。首次构建需要联网。运行时不需要系统语音包。模型使用范围和来源见[语音组件说明](android/src/main/assets/licenses/voice.txt)。
 
@@ -110,14 +112,14 @@ Play 版的应用名是「慢慢说 · Play」。开发者发布内部测试版�
 
 直装版沿用原签名，缺失或不匹配时停止。脚本从旧 APK 及手机或仓库版本中选取更高的版本号。请安全备份用户主目录下的签名材料。仓库身份和手机端更新地址由 [android/repository.json](android/repository.json) 统一配置。切换开发设备时请先恢复，勿把签名私钥、口令或密钥库上传到仓库。只有另行发布 Play 版时才需要在 [android/build.gradle](android/build.gradle) 中手动递增 Play 的版本号。
 
-执行 `node android/upgrade-smoke.mjs 旧版.apk 新版.apk` 核对签名、应用标识和版本号，再用桌面 Chrome 模拟原版保存、升级、新增笔记和导出。使用 `node --test android/*.test.mjs` 检查 USB 安装与私有仓库限制。以上测试使用虚构记录和模拟设备，不会读取真实手机的数据。
+执行 `node android/upgrade-smoke.mjs 旧版.apk 新版.apk` 核对签名、应用标识和版本号，再用桌面 Chrome 模拟原版保存、升级、新增笔记和导出。使用 `node --test android/*.test.mjs` 检查 USB 安装与发布仓库限制。使用 Gradle 的 `testDirectReleaseUnitTest` 测试版本解析、下载校验和取消。以上测试使用虚构记录和模拟设备，不会读取真实手机的数据。
 
 ### 发布直装 APK
 
 1. 在可信的 Mac 上准备 Android 构建环境和原版签名，使用有权管理本仓库的账号登录 GitHub CLI。首次克隆项目后执行 `npm ci`。不要将签名材料复制进项目。
 2. 使用 `npm test` 和 `node --test android/*.test.mjs` 检查变更，将准备发布的代码提交并推送到本仓库的 `main` 分支。
-3. 双击 [安卓私有发布.command](安卓私有发布.command)，输入「发布」确认。也可以在项目根目录运行 `node scripts/android-private.mjs`。脚本会检查本地代码与远端提交是否一致、仓库身份及可见性。若本地没有上一版 APK，会下载上一版用于升级验证。
-4. 脚本构建并签名，测试升级、离线页面和新版入口，再将 APK 发布到当前源码提交的 `android-版本号` 标签下。发布后核对版本标签和文件摘要。手机端使用「设置 → 查看新版」进入发布页。
+3. 双击 [安卓发布更新.command](安卓发布更新.command)，输入「发布」确认。也可以在项目根目录运行 `node scripts/android-release.mjs`。脚本会检查本地代码与远端提交是否一致、仓库身份及可见性。若本地没有上一版 APK，会下载上一版用于升级验证。
+4. 脚本构建并签名，测试升级、离线页面和新版入口，再将 APK 发布到当前源码提交的 `android-版本号` 标签下。发布后核对版本标签和文件摘要。手机端点「设置 → 一键更新」即可下载新版。
 
 ### Google Play 内部测试发布和验证
 

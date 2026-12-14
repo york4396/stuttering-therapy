@@ -13,7 +13,7 @@ import android.widget.Toast;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 
-public class MainActivity extends Activity {
+public abstract class PracticeActivity extends Activity {
     // WebView uses a stable HTTPS origin for bundled content and local storage.
     // This URL is never fetched. No page from a network may use the bridge.
     private static final String ORIGIN = "https://appassets.androidplatform.net/";
@@ -67,8 +67,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    // Only the Google Play build attaches an update interface.
-    protected void addDistributionTools(WebView page) {}
+    protected abstract void addDistributionTools(WebView page);
 
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(code, permissions, grants);
@@ -83,7 +82,6 @@ public class MainActivity extends Activity {
 
     public final class OfflineTools {
         @JavascriptInterface public String version() { return BuildConfig.VERSION_NAME; }
-        @JavascriptInterface public String updatePage() { return BuildConfig.UPDATE_PAGE; }
 
         @JavascriptInterface public void saveNotes(String text) {
             runOnUiThread(() -> {

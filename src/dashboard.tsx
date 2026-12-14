@@ -230,7 +230,6 @@ export function Preferences({ close, value, change, clear, hasRecords }: Close &
   value: Settings; change: (v: Settings) => void; clear: () => void; hasRecords: boolean
 }) {
   const [confirming,setConfirming] = useState(false)
-  const updatePage = window.ManmanAndroid?.updatePage?.()
   if (confirming) return <Modal title="清空全部练习记录？" close={() => setConfirming(false)}>
     <p>所有练习时长、感受和笔记都会从本浏览器删除，无法恢复。可先到「练习记录」导出备份。</p>
     <div className="actions">
@@ -255,9 +254,11 @@ export function Preferences({ close, value, change, clear, hasRecords }: Close &
     {!window.ManmanPlay && window.ManmanAndroid?.version && <div className="preference">
       <div className="spread">
         <h3>当前版本 · v{window.ManmanAndroid.version()}</h3>
-        {updatePage && <a className="text-button" href={updatePage} rel="noreferrer">查看新版<ArrowUpRight size={16}/></a>}
+        {window.ManmanUpdate && <button className="secondary" onClick={() => window.ManmanUpdate?.start()}>
+          <Download size={17}/>一键更新
+        </button>}
       </div>
-      <p>{updatePage && '登录 GitHub 后，下载新版 manmanshuo.apk。'}更新时请直接覆盖安装。请勿卸载旧版或清除数据。</p>
+      <p>有新版时自动下载，约 54 MB。按系统提示确认安装，原有练习记录会保留。</p>
     </div>}
     <div className="preference"><h3>数据与隐私</h3>
       <p>{window.ManmanAndroid ? '计划和练习记录仅保存在本机应用内。卸载或清除应用数据可能导致记录丢失，建议定期导出。' : '计划和练习记录仅保存在当前浏览器，使用同一浏览器的人可能看到。清除网站数据、切换设备或使用无痕窗口可能导致记录丢失。'}</p>
