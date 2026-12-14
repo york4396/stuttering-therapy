@@ -22,7 +22,7 @@ function inspect(apk) {
   assert.ok(cert, '无法核验签名')
   const html = run('unzip','-p',apk,'assets/index.html')
   assert.match(html, /Content-Security-Policy" content="default-src 'none'/)
-  assert.ok(run('unzip','-p',apk,'classes.dex').includes('https://appassets.androidplatform.net/'), '本地网页来源发生变化')
+  assert.ok(execFileSync('unzip',['-p',apk,'classes*.dex'],{maxBuffer:32e6}).includes('https://appassets.androidplatform.net/'), '本地网页来源发生变化')
   return {cert, code:Number(info[2]), html}
 }
 const old = inspect(before)
@@ -38,7 +38,7 @@ try {
   page.on('pageerror', e => errors.push(e.message))
   await page.addInitScript(()=>{
     window.ManmanAndroid = {
-      silence(){}, speak(){}, saveNotes(text){window.saved = text}
+      saveNotes(text){window.saved = text}
     }
   })
   const origin = 'https://appassets.androidplatform.net/'
@@ -57,17 +57,20 @@ try {
   await page.goto(origin)
   await click('设置')
   await page.getByRole('switch',{name:'显示练习计时'}).click()
-  await page.locator('select').selectOption('0.75')
+  await page.locator('select').selectOption(old.code<=6 ? '0.75' : '1')
   await click('完成')
   await practice('升级前的笔记')
   const prior = await records()
   const settings = await prefs()
   assert.equal(prior.length, 1)
   assert.equal(settings.showTimer, false)
-  assert.equal(settings.speed, 0.75)
+  if (old.code<=6) assert.equal(settings.speed, 0.75)
+  else assert.equal(settings.rhythm,1)
   html = next.html
   await page.reload()
+  assert.equal(await page.getByText('轻柔起音',{exact:true}).count(),0)
   await click('练习记录')
+  if (old.code<=6) assert.match(await page.locator('.entry').innerText(),/轻柔起音/)
   assert.match(await page.locator('.entry').innerText(),/升级前的笔记/)
   assert.deepEqual(await records(), prior)
   assert.deepEqual(await prefs(), settings)

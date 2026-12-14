@@ -1,3 +1,5 @@
+import { topics } from './topics'
+import { continuations } from './continuations'
 import { dialogues } from './dialogues'
 import { readings } from './readings'
 import { words } from './words'
@@ -8,7 +10,7 @@ export const dailyCount = themes.length * 10
 export type Material = { title: string; topic: string; scene: string; prompts: string[]; preview: string }
 
 // Compute the local calendar day independently of elapsed hours or number of records.
-// The same index always addresses all six parts of the same scene.
+// The same index always addresses all five parts of the same scene.
 export function dayIndex(date: Date) {
   const day = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
   const offset = (day - Date.UTC(2026, 11, 14)) / 86400000
@@ -35,25 +37,35 @@ function sceneForDay(index: number): Record<string, Material> {
   const topic = themes[group]
   const [scene, open, question, reply, ending, interruption, request] = dialogues[group][row]
   const [title, first, second, third, last, cue, expand, memory] = readings[group][row]
-  const [soft, short, sentence, lip, brief, line] = words[group][row]
+  const [lip, brief, line] = words[group][row]
   const pack = (title: string, preview: string, ...prompts: string[]): Material => ({title, topic, scene, preview, prompts})
   return {
-    onset: pack(soft, sentence, soft[0], soft, short, sentence),
     contact: pack(lip, line, lip[0], lip, brief, line),
-    dialogue: pack(scene, open, open, question, reply, ending),
-    phrasing: pack(title, first.replaceAll(' / ', '，'), first, second, third, last),
+    dialogue: pack(scene, question, open, question, reply, ending),
+    phrasing: pack(title, first.replaceAll(' / ', ''), ...passage(title,[first,second,third,last])),
     story: pack(title, cue, cue, expand, memory, retell[(row + group) % retell.length]),
     support: pack(scene, request, interruption, request, reply),
   }
 }
 
+function passage(title: string, parts: string[]) {
+  const opening = parts.slice(0,3).join('').replace(/([。！？，]?)\s*\/\s*/g,(_,mark) => mark || '，')
+  const rest = parts[3] + continuations[title]
+  const full = opening + '\n' + rest
+  return [opening, rest, full, full]
+}
+
 const days = Array.from({length: dailyCount}, (_, index) => sceneForDay(index))
 export function materialList(id: string, original: {sets: string[], steps: {prompts: string[]}[]}): Material[] {
   const legacy = original.sets.map((title,i) => {
-    const prompts = original.steps.map(s => s.prompts[i])
-    return {title, topic: classics, scene: title, prompts, preview: prompts[id === 'onset' || id === 'contact' ? 3 : 0]}
+    const base = original.steps.map(s => s.prompts[i])
+    const prompts = id === 'phrasing' ? passage(title,base) : base
+    return {title, topic: classics, scene: title, prompts, preview: base[id === 'contact' ? 3 : id === 'dialogue' ? 1 : 0].replaceAll(' / ','')}
   })
-  return [...days.map(day => day[id]), ...legacy]
+  const extra = id === 'dialogue' ? topics.map(([group,title,question,cue,follow]) => ({
+    title, scene:title, topic:themes[group], preview:question, prompts:[title,question,cue,follow],
+  })) : []
+  return [...days.map(day => day[id]), ...legacy, ...extra]
 }
 
 export const requestSteps = [

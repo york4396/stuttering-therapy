@@ -5,20 +5,30 @@ interface Window {
     version: () => string
     checkForUpdate: () => void
   }
+  ManmanChat?: {
+    status: () => 'ready' | 'missing' | 'partial' | 'unsupported'
+    prepare: (id: number, fromFile: boolean) => void
+    reply: (id: number, scene: string, history: string, answer: string) => void
+    cancel: () => void
+    leave: () => void
+  }
+  manmanChatEvent?: (id: number, state: string, text: string) => void
   ManmanUpdate?: { start: () => void }
   ManmanAndroid?: {
     version?: () => string
     saveNotes: (text: string) => void
   }
   ManmanAudio?: {
-    speak: (phrase: string, rate: number, token: number) => void
     silence: () => void
-    record: (token: number) => void
+    transcribe: (token: number, slot: number) => void
+    forget: (slot: number) => void
+    record: (token: number, slot: number) => void
     stop: (token: number) => void
-    replay: (token: number) => void
+    replay: (token: number, slot: number) => void
     clear: () => void
     settings: () => void
   }
+  manmanTranscript?: (token:number, text:string) => void
   manmanAudioEvent?: (token: number, state: string, durationMs: number) => void
   manmanBack?: () => boolean
 }

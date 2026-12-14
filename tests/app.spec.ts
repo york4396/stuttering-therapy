@@ -1,3 +1,4 @@
+import { markPhrases } from '../src/phrasing'
 import { test, expect, type Page } from '@playwright/test'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -10,7 +11,7 @@ const btn = (page: Page,name: string) => page.getByRole('button',{name,exact:tru
 const go = (page: Page,name: string) => btn(page,name).click()
 async function home(page: Page){
   await page.goto('/')
-  await expect(page.locator('.lesson')).toHaveCount(3)
+  await expect(page.locator('.lesson')).toHaveCount(2)
 }
 async function advance(page:Page){
   for (let i=0;i<3;i++) await go(page,'下一步')
@@ -19,15 +20,16 @@ async function advance(page:Page){
 test('local date and week across the year boundary',()=>{
   expect(weekDays(new Date(2027,0,3)).map(dayKey)).toEqual(['2026-12-28','2026-12-29','2026-12-30','2026-12-31','2027-01-01','2027-01-02','2027-01-03'])
 })
-test('full plan through three types of exercise, reflection, history, export and deletion',async ({page})=>{
+test('full plan through two types of exercise, reflection, history, export and deletion',async ({page})=>{
   const errors:string[]=[]
   page.on('pageerror',error=>errors.push(error.message))
   await home(page)
   await go(page,'开始练习')
-  await expect(page.locator('h1')).toHaveText('轻柔起音')
+  await expect(page.locator('h1')).toHaveText('分句朗读')
   await go(page,'暂停')
   await expect(page.locator('.pause-card')).toBeVisible()
   await go(page,'继续练习')
+  await go(page,'自然读')
   await go(page,'换成自己的话')
   await page.getByRole('textbox',{name:'自己的话'}).fill('这是私密的自定义练习。')
   await go(page,'使用这句话')
@@ -36,21 +38,20 @@ test('full plan through three types of exercise, reflection, history, export and
   await go(page,'比较轻松')
   await page.locator('textarea').fill('说出了想说的话')
   await go(page,'保存并继续')
-  await expect(page.locator('h1')).toHaveText('分句朗读')
-  await expect(page.locator('.slash')).toHaveCount(1)
-  await advance(page)
-  await go(page,'保存并继续')
   await go(page,'选择练习素材')
   await page.getByLabel('搜索素材').fill('电话预约')
   await page.locator('.material-list button').first().click()
-  await expect(page.locator('.sentence')).toContainText('预约理发')
-  await advance(page)
+  await expect(page.locator('.theirs')).toContainText('哪天')
+  await page.getByLabel('我的回答').fill('想约周日')
+  await go(page,'继续聊')
+  await expect(page.locator('.mine')).toHaveText('想约周日')
+  await go(page,'结束本项')
   await go(page,'保存记录')
-  await expect(page.locator('.count')).toHaveText('3 / 3')
+  await expect(page.locator('.count')).toHaveText('2 / 2')
   await expect(page.locator('.week-days .checked')).toHaveCount(1)
   await page.reload()
   await go(page,'查看练习记录')
-  await expect(page.locator('.entry')).toHaveCount(3)
+  await expect(page.locator('.entry')).toHaveCount(2)
   await expect(page.locator('.entry').last()).toContainText('说出了想说的话')
   const download = page.waitForEvent('download')
   await go(page,'导出全部')
@@ -63,21 +64,21 @@ test('full plan through three types of exercise, reflection, history, export and
   await go(page,'下一周')
   await btn(page,'删除这条记录').first().click()
   await go(page,'确认删除')
-  await expect(page.locator('.entry')).toHaveCount(2)
+  await expect(page.locator('.entry')).toHaveCount(1)
   await go(page,'设置')
   await go(page,'清空练习记录')
   await go(page,'确认清空')
   await page.reload()
-  await expect(page.locator('.count')).toHaveText('0 / 3')
+  await expect(page.locator('.count')).toHaveText('0 / 2')
   expect(errors).toEqual([])
 })
 test('custom plan persists in order, opt out of timer, empty plan blocked',async({page})=>{
   await home(page)
   await go(page,'调整计划')
-  for(let i=0;i<3;i++) await page.locator('.options button').nth(i).click()
+  for(let i=0;i<2;i++) await page.locator('.options button').nth(i).click()
   await expect(page.getByRole('button',{name:/保存计划/})).toBeDisabled()
-  await page.locator('.options button').nth(4).click()
   await page.locator('.options button').nth(3).click()
+  await page.locator('.options button').nth(2).click()
   await page.getByRole('button',{name:/保存计划/}).click()
   await go(page,'设置')
   await page.getByRole('switch').click()
@@ -101,7 +102,7 @@ test('microphone denial is optional, does not block exercise', async ({page,cont
   await go(page,'录音回听')
   await expect(page.locator('.audio-tools p')).toContainText('未能使用麦克风')
   await go(page,'下一步')
-  await expect(page.locator('.sentence')).toHaveText(await page.locator('.choose-material').innerText())
+  await expect(page.locator('.instruction')).toContainText('接着读下去')
 })
 test('record and play an actual synthetic audio clip, stop track, delete, leave',async({page,context})=>{
   await context.grantPermissions(['microphone'])
@@ -124,8 +125,19 @@ test('record and play an actual synthetic audio clip, stop track, delete, leave'
   await page.locator('.recording').click()
   await expect(page.locator('audio')).toHaveAttribute('src',/^blob:/)
   expect(await active()).toBe(false)
-  await page.locator('audio').evaluate(async (a: HTMLAudioElement)=>{ await a.play() })
+  await go(page,'播放录音')
   await expect.poll(()=>page.locator('audio').evaluate((a: HTMLAudioElement)=>a.currentTime)).toBeGreaterThan(0)
+  const first = await page.locator('audio').getAttribute('src')
+  await go(page,'下一步')
+  await expect(page.locator('audio')).toHaveCount(0)
+  await go(page,'录音回听')
+  await expect(page.locator('.recording')).toBeVisible()
+  await page.waitForTimeout(300)
+  await page.locator('.recording').click()
+  await expect(btn(page,'重录')).toBeVisible()
+  expect(await page.locator('audio').getAttribute('src')).not.toBe(first)
+  await go(page,'上一步')
+  await expect(page.locator('audio')).toHaveAttribute('src',first!)
   await go(page,'删除录音')
   await expect(page.locator('audio')).toHaveCount(0)
   await go(page,'录音回听')
@@ -146,11 +158,11 @@ test('offline App shell after closing tab',async({page,context})=>{
   await context.setOffline(true)
   await home(offline)
   await go(offline,'开始练习')
-  await expect(offline.locator('.sentence')).toHaveText((await offline.locator('.choose-material').innerText())[0])
+  await expect(offline.locator('.slash').first()).toBeVisible()
   await go(offline,'选择练习素材')
   await offline.getByLabel('搜索素材').fill('地铁站换乘')
   await offline.locator('.material-list button').first().click()
-  await expect(offline.locator('.sentence')).toHaveText('二')
+  await expect(offline.locator('.choose-material')).toHaveText('换乘通道的琴声')
 })
 test('portable file loads offline in Chrome and retains records', async({page, context})=>{
   await context.setOffline(true)
@@ -161,7 +173,7 @@ test('portable file loads offline in Chrome and retains records', async({page, c
   await go(page,'结束本项')
   await go(page,'保存并退出')
   await page.reload()
-  await expect(page.locator('.count')).toHaveText('1 / 3')
+  await expect(page.locator('.count')).toHaveText('1 / 2')
 })
 test('mobile library, guide, all materials and exit flow',async({page})=>{
   await page.setViewportSize({width:360,height:760})
@@ -181,7 +193,9 @@ test('mobile library, guide, all materials and exit flow',async({page})=>{
       await go(page,'选择练习素材')
       await page.getByLabel('筛选主题').selectOption({label:target.topic})
       await page.locator('.material-list').getByText(target.title,{exact:true}).click()
-      await expect(page.locator('.sentence')).toHaveText(target.prompts[0])
+      if(ex.name==='情景对话') await expect(page.locator('.theirs')).toHaveText(target.prompts[1])
+      else if(ex.name==='分句朗读') expect((await page.locator('.sentence').innerText()).replaceAll(' / ','')).toBe(target.prompts[0])
+      else await expect(page.locator('.sentence')).toHaveText(target.prompts[0])
     }
     await go(page,'退出练习')
     await go(page,'放弃并退出')
@@ -207,10 +221,10 @@ test('pause excludes elapsed time, local midnight resets plan but keeps history'
   await go(page,'结束本项')
   await page.clock.runFor(1000)
   await go(page,'保存并退出')
-  await expect(page.locator('.count')).toHaveText('1 / 3')
+  await expect(page.locator('.count')).toHaveText('1 / 2')
   await page.clock.runFor(60000)
   await expect(page.locator('.today')).toContainText('12月14日')
-  await expect(page.locator('.count')).toHaveText('0 / 3')
+  await expect(page.locator('.count')).toHaveText('0 / 2')
   await go(page,'查看记录')
   await go(page,'上一周')
   await expect(page.locator('.entry')).toContainText('10 秒')
@@ -228,27 +242,26 @@ test('blocked storage warns and still allows immediate export',async ({page})=>{
   await expect(page.locator('.entry')).toHaveCount(1)
   await expect(btn(page,'导出全部')).toBeEnabled()
 })
-test('never sends custom text to remote speech synthesis', async({page})=>{
-  await page.addInitScript(()=>{
-    Object.defineProperty(window, 'speechSynthesis', {value:{
-      getVoices:()=>[{lang:'zh-CN',localService:false, name:'Remote'}],
-      cancel:()=>{},
-      speak:()=>{throw new Error('unexpected remote speech request')},
-    }})
-  })
-  const errors:string[]=[]
-  page.on('pageerror',e=>errors.push(e.message))
+test('progressive segmentation preserves words, punctuation and preferences', async({page})=>{
   await home(page)
   await go(page,'开始练习')
-  await go(page,'换成自己的话')
-  await page.getByRole('textbox',{name:'自己的话'}).fill('我的练习内容')
-  await go(page,'使用这句话')
-  await go(page,'听例句')
-  await expect(page.locator('.audio-tools p')).toContainText('未找到本机普通话语音')
-  expect(errors).toEqual([])
+  await expect(btn(page,'听例句')).toHaveCount(0)
+  for (const name of ['2–3 字','5–6 字','7–8 字','自然读']) {
+    await expect(btn(page,name)).toHaveAttribute('aria-pressed','true')
+    if (name!=='自然读') await go(page,'下一步')
+  }
+  const plain = await page.locator('.sentence').textContent()
+  for (const name of ['2–3 字','5–6 字','7–8 字']) {
+    await go(page,name)
+    expect((await page.locator('.sentence').textContent())!.replaceAll(' / ','')).toBe(plain)
+  }
+  await page.reload()
+  await go(page,'开始练习')
+  await expect(btn(page,'7–8 字')).toHaveAttribute('aria-pressed','true')
+  expect(markPhrases('公交车今天来了。',0)).toContain('公交车')
 })
-test('559 coherent sets, including 90 distinct recommendations in each lesson',()=>{
-  expect(materialCount).toBe(559)
+test('493 coherent sets, including 90 distinct recommendations in each lesson',()=>{
+  expect(materialCount).toBe(493)
   expect(dailyCount).toBe(90)
   const start = new Date(2026,11,14)
   const cycle = Array.from({length:90},(_,d)=>dayIndex(new Date(2026,11,14+d)))
@@ -260,17 +273,21 @@ test('559 coherent sets, including 90 distinct recommendations in each lesson',(
     expect(items.filter(m=>m.topic===classics)).toHaveLength(id==='dialogue'?4:3)
     expect(new Set(items.map(m=>m.title)).size).toBe(items.length)
     expect(new Set(items.map(m=>m.prompts.join('/'))).size).toBe(items.length)
-    for(const topic of themes) expect(items.filter(m=>m.topic===topic)).toHaveLength(10)
+    for(const topic of themes) expect(items.filter(m=>m.topic===topic)).toHaveLength(id==='dialogue'?13:10)
     for(const m of items) {
       expect(m.prompts).toHaveLength(ex.steps.length)
       expect([m.title,m.scene,m.topic,m.preview,...m.prompts].every(line=>line.trim().length>0)).toBe(true)
       if(m.topic===classics) continue
-      if(id==='onset'||id==='contact') {
+      if(id==='contact') {
         expect(m.prompts[0]).toBe(m.title[0])
         expect(m.prompts.slice(1).every(s=>s.startsWith(m.title))).toBe(true)
       }
       if(id==='phrasing') {
-        expect(m.prompts.slice(0,3).every(s=>s.includes(' / '))).toBe(true)
+        expect(m.prompts[2].length).toBeGreaterThan(100)
+        expect(m.prompts[2]).not.toContain('undefined')
+        const lengths = [0,1,2].map(r=>markPhrases(m.prompts[2],r).split(' / ').length)
+        expect(lengths[0]).toBeGreaterThan(lengths[1])
+        expect(lengths[1]).toBeGreaterThanOrEqual(lengths[2])
         expect(m.prompts[3]).not.toContain('/')
       }
     }
@@ -286,22 +303,22 @@ test('daily theme changes at local midnight even without a saved record', async(
   await home(page)
   await expect(page.locator('.today-plan')).toContainText('早餐摊买煎饼')
   await go(page,'开始练习')
-  await expect(page.locator('.choose-material')).toHaveText('一套')
+  await expect(page.locator('.choose-material')).toHaveText('巷口的煎饼')
   await go(page,'下一步')
   await go(page,'下一组')
-  await expect(page.locator('.sentence')).toHaveText('二')
-  await expect(page.locator('.choose-material')).toHaveText('二号线')
+  await expect(page.locator('.instruction')).toContainText('先读开头')
+  await expect(page.locator('.choose-material')).toHaveText('换乘通道的琴声')
   await go(page,'退出练习')
   await go(page,'放弃并退出')
   await go(page,'开始练习')
-  await expect(page.locator('.choose-material')).toHaveText('一套')
+  await expect(page.locator('.choose-material')).toHaveText('巷口的煎饼')
   await page.clock.runFor(43000)
-  await expect(page.locator('.choose-material')).toHaveText('一套')
+  await expect(page.locator('.choose-material')).toHaveText('巷口的煎饼')
   await go(page,'退出练习')
   await go(page,'放弃并退出')
   await expect(page.locator('.today-plan')).toContainText('地铁站换乘')
   await go(page,'开始练习')
-  await expect(page.locator('.choose-material')).toHaveText('二号线')
+  await expect(page.locator('.choose-material')).toHaveText('换乘通道的琴声')
 })
 test('mobile keyword and topic filters, selecting a scenario, supported response and legacy history', async({page})=>{
   await page.setViewportSize({width:350,height:700})
@@ -312,9 +329,9 @@ test('mobile keyword and topic filters, selecting a scenario, supported response
   await page.reload()
   await go(page,'练习库')
   await go(page,'查找素材')
-  await expect(page.getByRole('status')).toHaveText('共 559 组')
+  await expect(page.getByRole('status')).toHaveText('共 493 组')
   await page.getByLabel('筛选主题').selectOption('快递购物')
-  await expect(page.getByRole('status')).toHaveText('共 60 组')
+  await expect(page.getByRole('status')).toHaveText('共 53 组')
   await page.getByLabel('筛选练习').selectOption('support')
   await expect(page.getByRole('status')).toHaveText('共 10 组')
   await page.getByLabel('搜索素材').fill('找不到的主题')
@@ -345,12 +362,81 @@ test('offline single file supports full text search, exact matched phrase and ph
   await go(page,'练习库')
   await go(page,'查找素材')
   await page.getByLabel('搜索素材').fill('工作沟通 面试')
-  await expect(page.getByRole('status')).toHaveText('共 6 组')
+  await expect(page.getByRole('status')).toHaveText('共 5 组')
   await page.getByLabel('筛选练习').selectOption('dialogue')
   await page.getByLabel('搜索素材').fill('取件码')
   await expect(page.locator('.sample').first()).toContainText('取件码')
   await page.locator('.material-list button').first().click()
-  await go(page,'下一步')
-  await expect(page.locator('.sentence')).toHaveText('取件码是多少？')
+  await expect(page.locator('.theirs')).toHaveText('取件码是多少？')
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(320)
+})
+test('old plans with a retired lesson keep history and a usable practice plan',async({page})=>{
+  await page.goto('/')
+  await page.evaluate(()=>{
+    localStorage.setItem('manmanshuo-v1-prefs',JSON.stringify({plan:['onset'],speed:.75,showTimer:false}))
+    localStorage.setItem('manmanshuo-v1-records',JSON.stringify([{
+      id:'old',date:'2026-10-04',at:1791057600000,seconds:25,lesson:'onset',set:'旧素材',feeling:'还好',note:'原笔记',
+    }]))
+  })
+  await page.reload()
+  await expect(page.locator('.lesson-title')).toHaveText(['分句朗读','情景对话'])
+  await go(page,'练习记录')
+  await go(page,'全部记录')
+  await expect(page.locator('.entry')).toContainText('轻柔起音')
+  await expect(page.locator('.entry')).toContainText('原笔记')
+  await go(page,'今日练习')
+  await go(page,'开始练习')
+  await expect(page.locator('.timer')).toHaveCount(0)
+})
+
+test('local conversation asks for confirmation and drops stale replies after changing scenes',async({page})=>{
+  await page.addInitScript(()=>{
+    let installed=false
+    Object.assign(window,{
+      ManmanChat:{
+        status(){return installed ? 'ready':'missing'},
+        prepare(token:number){
+          installed=true
+          window.manmanChatEvent?.(token,'ready','')
+        },
+        reply(token:number,scene:string,history:string,answer:string){
+          Object.assign(window,{replyRequest:{token,scene,history,answer}})
+        },
+        leave(){},cancel(){},
+      },
+      ManmanAudio:{
+        record(token:number){window.manmanAudioEvent?.(token,'recording',0)},
+        stop(token:number){window.manmanAudioEvent?.(token,'ready',1300)},
+        transcribe(token:number){window.manmanTranscript?.(token,'我想加个鸡蛋')},
+        replay(token:number){window.manmanAudioEvent?.(token,'ended',0)},
+        clear(){},silence(){},forget(){},settings(){},
+      },
+    })
+  })
+  await home(page)
+  await page.locator('.lesson').filter({hasText:'情景对话'}).click()
+  await page.locator('summary').click()
+  await go(page,'下载模型')
+  await go(page,'语音回答')
+  await page.locator('.recording').click()
+  await expect(page.getByLabel('我的回答')).toHaveValue('我想加个鸡蛋')
+  expect(await page.evaluate(()=>Reflect.has(window,'replyRequest'))).toBe(false)
+  await go(page,'播放录音')
+  await page.getByLabel('我的回答').fill('我想加两个鸡蛋')
+  await go(page,'发送')
+  const request=()=>page.evaluate(()=>Reflect.get(window,'replyRequest'))
+  const first=await request()
+  expect(first.answer).toBe('我想加两个鸡蛋')
+  await page.evaluate(id=>window.manmanChatEvent?.(id,'reply','两个鸡蛋，要葱吗？'),first.token)
+  await expect(page.locator('.theirs').last()).toHaveText('两个鸡蛋，要葱吗？')
+  await expect(btn(page,'语音回答')).toBeVisible()
+  await page.getByLabel('我的回答').fill('不要葱')
+  await go(page,'发送')
+  const second=await request()
+  expect(second.history).toContain('两个鸡蛋，要葱吗？')
+  await go(page,'下一组')
+  await page.evaluate(id=>window.manmanChatEvent?.(id,'reply','过期回复'),second.token)
+  await expect(page.locator('.chat-log')).not.toContainText('过期回复')
+  await expect(page.getByLabel('我的回答')).toHaveValue('')
+  await expect(page.locator('.mine')).toHaveCount(0)
 })

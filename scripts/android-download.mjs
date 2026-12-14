@@ -26,7 +26,7 @@ const network=ip=>ip.split('.').reduce((n,v,i)=>(n<<8)|(Number(v)&Number(wifi.ne
 const page = (body) => `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>慢慢说 · 安卓下载</title>
 <style>body{margin:0;background:#f5f8f5;color:#1b4338;font:16px/1.7 system-ui,sans-serif}main{max-width:440px;margin:6vh auto;padding:28px}h1{font-size:28px;margin:12px 0 6px}a{display:block;text-align:center;color:white;background:#14745f;font-weight:bold;text-decoration:none;border-radius:30px;padding:13px;margin:24px 0}small,p{color:#526a62}img{width:min(100%,320px);display:block;margin:20px auto;border-radius:12px}code{overflow-wrap:anywhere;font-size:12px}</style><main>${body}</main></html>`
 const phone=Buffer.from(page(`<strong>慢慢说 · 安卓离线版</strong><h1>把练习装进口袋</h1>
-<p>559 组素材已打包。安装完成后，不需要连接这台电脑。</p>
+<p>练习素材和中文语音识别已打包。对话模型可在应用内单独下载。</p>
 <a download="${filename}" href="./${filename}">下载安卓安装包 · ${(apk.length/1048576).toFixed(1)} MB</a>
 <p>下载后，从手机「文件管理 → 下载」打开 ${filename}，按系统提示安装。若内置浏览器不能下载，试试手机系统浏览器。</p>
 <small>仅在可信网络使用。请核对来源，如果系统提示风险，请勿绕过警告。下载将于北京时间 ${until} 结束。</small>

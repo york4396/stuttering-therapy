@@ -489,3 +489,51 @@ textarea { margin-top: 12px; border-radius: 14px; width: 100%; border: 1px solid
   .picker-filters span { font-size: 12px }
   .find-material { padding: 0 13px; min-height: 37px }
 }
+
+/* Reading and speaking share the same uncluttered recording controls. */
+.rhythms { margin-top: 15px }
+.rhythms .spread,.conversation-heading { color: var(--muted); font-size: 14px; font-weight: 500 }
+.rhythms .text-button,.conversation .text-button { font-size: 14px; min-height: 38px }
+.rhythms [aria-pressed=true] { color: var(--accent) }
+.rhythm-options { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px; background:#edf2ee; padding:4px; border-radius:15px }
+.rhythm-options button { padding: 9px 0; line-height: 22px; font-size: 15px; border-radius: 12px; white-space: nowrap }
+.rhythm-options button[aria-pressed=true] { font-weight: 600; color: var(--deep); background:white; box-shadow:0 1px 4px #19392f18 }
+.passage { position:relative; padding-top:30px; align-items:stretch; margin-top:14px }
+.passage .sentence,.passage .sentence.longer { text-align:left; font-weight:500; line-height:1.95; font-size:clamp(19px, 4.6vw, 23px); letter-spacing:.025em }
+.passage .slash { color:#519782; font-weight:400; font-size:.9em }
+.reading-count { position:absolute; top:8px; right:16px; color:#527466; font-size:12px }
+.passage .inline { justify-content:center }
+.conversation { border-top:1px solid var(--line); padding-top:10px }
+.conversation .setup { margin:8px 0 12px; color:var(--deep); background:var(--wash); border-radius:14px; font-size:14px; padding:0 13px }
+.setup summary { cursor:pointer; min-height:44px; display:flex; align-items:center; justify-content:space-between; gap:6px; font-weight:550 }
+.setup summary span { font-size:12px; color:#456b5e; font-weight:400 }
+.setup[open] summary svg { transform:rotate(180deg) }
+.setup p,.chat-help,.chat-error,.idea { font-size:13px; line-height:1.65 }
+.setup progress { width:100%; accent-color:var(--accent) }
+.setup .inline { margin-top:10px; flex-wrap:wrap }
+.setup .secondary { font-size:14px; min-height:40px; padding:0 15px }
+.setup .model-file { font-size:12px; overflow-wrap:anywhere; padding:6px 0 12px }
+.chat-log { max-height:clamp(155px,35vh,370px); overflow:auto; padding:5px 0; margin:8px 0; display:flex; flex-direction:column; gap:12px }
+.chat-log p { color:var(--ink); font-size:17px; line-height:1.6; max-width:90%; padding:12px 15px; border-radius:5px 17px 17px 17px; background:#eef5ee; align-self:flex-start; overflow-wrap:anywhere }
+.chat-log .mine { color:white; background:#19795f; align-self:flex-end; border-radius:17px 5px 17px 17px }
+.chat-error { color:#9f3422; margin:8px 0 }
+.chat-hint { margin-left:auto }
+.idea { padding:10px 15px; background:#fff7e7; border-radius:12px; color:#76522b }
+.conversation .audio-tools { margin-top:12px; gap:7px }
+.conversation textarea { min-height:75px; max-height:150px; margin-top:14px; font-size:16px }
+.send-row { margin-top:8px }
+.send-row .primary { min-height:42px; font-size:15px }
+@media(max-width:480px) {
+  .rhythms { margin-top:6px }
+  .rhythm-options button { font-size:14px }
+  .passage { margin-block:12px 15px }
+  .conversation-heading,.conversation .text-button,.rhythms .text-button { font-size:13px }
+  .chat-log p { font-size:16px }
+}
+@media(max-width:355px) {
+  .rhythm-options button { font-size:13px }
+  .conversation .setup { padding-inline:9px; font-size:13px }
+}
+
+.passage .read-group { display:inline-block; max-width:100%; vertical-align:top; overflow-wrap:anywhere }
+.passage .read-group:has(.slash) { padding-right:.05em }

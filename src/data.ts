@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { defaultPlan, exercises } from './content'
+import { defaultPlan, exercises, historyLesson } from './content'
 
 export type Entry = {
   id: string
@@ -11,8 +11,8 @@ export type Entry = {
   feeling: string
   note: string
 }
-export type Settings = { showTimer: boolean; speed: number; plan: string[] }
-export const defaults: Settings = { showTimer: true, speed: 0.9, plan: defaultPlan }
+export type Settings = { showTimer: boolean; plan: string[]; rhythm?: number }
+export const defaults: Settings = { showTimer: true, rhythm: -1, plan: defaultPlan }
 export const pad = (v: number) => String(v).padStart(2, '0')
 export const elapsed = (seconds: number) => pad(Math.floor(seconds / 60)) + ':' + pad(seconds % 60)
 export const dayKey = (d: Date) => [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join('-')
@@ -46,14 +46,14 @@ export function useDate() {
   return date
 }
 
-export function useLocal<T>(name: string, initial: T, valid: (value: T) => boolean) {
+export function useLocal<T>(name: string, initial: T, valid: (value: T) => boolean, migrate?: (value: T) => T) {
   const key = 'manmanshuo-v1-' + name
   const read = () => {
     try {
       const raw = localStorage.getItem(key)
       if (!raw) return { value: initial, warning: false }
       const value: T = JSON.parse(raw)
-      if (valid(value)) return { value, warning: false }
+      if (valid(value)) return { value: migrate ? migrate(value) : value, warning: false }
     } catch { /* local storage can be unavailable in private mode */ }
     return { value: initial, warning: true }
   }
@@ -73,20 +73,25 @@ export function useLocal<T>(name: string, initial: T, valid: (value: T) => boole
   }
   return [state.value, update, state.warning] as const
 }
+export function migrateSettings(value: Settings): Settings {
+  const plan = value.plan.filter(id => id !== 'onset')
+  return {plan:plan.length ? plan : defaultPlan, showTimer:value.showTimer, rhythm:value.rhythm ?? -1}
+}
+const known = (id: string) => id === 'onset' || Object.hasOwn(exercises,id)
 export function validEntries(entries: Entry[]) {
-  return Array.isArray(entries) && entries.every(e => Object.hasOwn(exercises, e.lesson)
+  return Array.isArray(entries) && entries.every(e => known(e.lesson)
     && [e.id,e.set,e.feeling,e.note,e.date].every(v => typeof v === 'string')
     && dayKey(localDate(e.date)) === e.date && Number.isFinite(e.at) && Number.isFinite(e.seconds) && e.seconds >= 0)
 }
 export function validSettings(value: Settings) {
   return Array.isArray(value.plan) && value.plan.length > 0 && new Set(value.plan).size === value.plan.length
-    && value.plan.every(id => Object.hasOwn(exercises, id)) && typeof value.showTimer === 'boolean'
-    && [0.75,0.9,1].includes(value.speed)
+    && value.plan.every(known) && typeof value.showTimer === 'boolean'
+    && (value.rhythm === undefined || [-1,0,1,2,3].includes(value.rhythm))
 }
 export function downloadEntries(entries: Entry[]) {
   const data = entries.map(e => {
     const time = new Date(e.at)
-    return [e.date + ' ' + pad(time.getHours()) + ':' + pad(time.getMinutes()), exercises[e.lesson].name + ' · ' + e.set,
+    return [e.date + ' ' + pad(time.getHours()) + ':' + pad(time.getMinutes()), historyLesson(e.lesson).name + ' · ' + e.set,
       '时长 ' + duration(e.seconds), e.feeling && '感受 ' + e.feeling, e.note].filter(Boolean).join('\n')
   }).join('\n\n')
   const text = '慢慢说 · 练习记录\n\n' + data

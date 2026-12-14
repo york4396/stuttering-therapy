@@ -6,7 +6,7 @@ const file = process.argv[2] ?? '慢慢说.apk'
 const play = process.argv.includes('--play')
 const expected = process.argv.find(arg=>arg.startsWith('https://api.github.com/repos/'))
 if (expected) {
-  const dex = execFileSync('unzip',['-p',file,'classes.dex'],{maxBuffer:12e6})
+  const dex = execFileSync('unzip',['-p',file,'classes*.dex'],{maxBuffer:32e6})
   assert.ok(dex.includes(expected), '更新地址与目标仓库不一致')
 }
 if (play || expected) {
@@ -16,9 +16,11 @@ if (play || expected) {
   if (!play) assert.ok(permissions.includes('android.permission.INTERNET'))
 }
 const entries = execFileSync('unzip', ['-Z1',file], {encoding:'utf8'}).split('\n')
-for (const name of ['zh_CN-xiao_ya-medium.onnx','tokens.txt','lexicon.txt','date.fst','number.fst','phone.fst']) {
-  assert.ok(entries.includes('assets/mandarin/'+name), 'Missing voice asset '+name)
+for (const name of ['model.int8.onnx','tokens.txt']) {
+  assert.ok(entries.includes('assets/asr/'+name), 'Missing voice asset '+name)
 }
+assert.equal(entries.some(name=>name.startsWith('assets/mandarin/')),false)
+if(expected) assert.ok(entries.includes('lib/arm64-v8a/liblitertlm_jni.so'))
 for (const abi of ['arm64-v8a','armeabi-v7a','x86_64','x86']) {
   assert.ok(entries.includes('lib/'+abi+'/libsherpa-onnx-jni.so'), 'Missing voice runtime '+abi)
 }
@@ -33,17 +35,16 @@ try {
   p.on('console',e=>{if(e.type()==='error') errors.push(e.text())})
   await p.addInitScript(({isPlay, direct})=>{
     window.ManmanAudio = {
-      speak(text, rate, token) {
-        window.sample = text
-        window.manmanAudioEvent(token,'ended',0)
-      },
+      forget(){},
+      transcribe(token) { window.manmanTranscript(token,'加点辣椒') },
       silence(){},
-      record(token) {
+      record(token,slot) {
+        window.recordSlot = slot
         window.micId = token
         if (window.micState !== 'pending') window.manmanAudioEvent(token,window.micState || 'recording',0)
       },
       stop(token) { window.manmanAudioEvent(token,'ready',1600) },
-      replay(token) { window.replayId = token },
+      replay(token,slot) { window.replaySlot=slot; window.replayId = token },
       clear(){ window.cleared = true },
       settings(){ window.openSettings = true },
     }
@@ -87,13 +88,12 @@ try {
   await click('完成')
   await click('练习库')
   await click('查找素材')
-  assert.equal(await p.getByRole('status').innerText(),'共 559 组')
+  assert.equal(await p.getByRole('status').innerText(),'共 493 组')
   await p.evaluate(()=>window.manmanBack())
   await p.getByRole('dialog').waitFor({state:'hidden',timeout:1800})
   await click('今日练习')
   await click('开始练习')
-  await click('听例句')
-  assert.equal(await p.evaluate(()=>window.sample),await p.locator('.sentence').innerText())
+  assert.equal(await p.getByRole('button',{name:'听例句'}).count(),0)
   await p.evaluate(()=>window.micState='denied')
   await click('录音回听')
   await click('打开应用设置')
@@ -107,12 +107,27 @@ try {
   await p.evaluate(()=>window.manmanAudioEvent(window.micId,'recording',0))
   await p.evaluate(()=>window.micState='recording')
   await click('录音回听')
-  assert.ok(await p.getByRole('button',{name:'听例句'}).isDisabled())
+  assert.equal(await p.evaluate(()=>window.recordSlot),0)
   await p.getByRole('button',{name:/停止录音/}).click()
   await click('播放录音')
   await click('停止回听')
   await click('播放录音')
   await p.evaluate(()=>window.manmanAudioEvent(window.replayId,'ended',0))
+  for (let step=1; step<4; step++) {
+    await click('下一步')
+    assert.equal(await p.getByRole('button',{name:'播放录音'}).count(),0)
+    await click('录音回听')
+    await p.getByRole('button',{name:/停止录音/}).click()
+    await click('播放录音')
+    assert.deepEqual(await p.evaluate(()=>[window.recordSlot,window.replaySlot]),[step,step])
+    await click('停止回听')
+  }
+  await click('上一步')
+  await click('播放录音')
+  assert.equal(await p.evaluate(()=>window.replaySlot),2)
+  await click('停止回听')
+  await click('重录')
+  await p.getByRole('button',{name:/停止录音/}).click()
   await click('删除录音')
   await click('录音回听')
   await click('暂停')
@@ -121,15 +136,22 @@ try {
   await click('停止回听')
   await p.evaluate(()=>window.cleared=false)
   await click('结束本项')
-  await click('保存并退出')
+  await click('保存并继续')
+  await click('语音回答')
+  await p.getByRole('button',{name:/停止录音/}).click()
+  assert.equal(await p.getByLabel('我的回答').inputValue(),'加点辣椒')
+  await click('继续聊')
+  assert.equal(await p.locator('.mine').innerText(),'加点辣椒')
+  await click('结束本项')
+  await click('保存记录')
   await p.getByRole('button',{name:'设置',exact:true}).waitFor()
   assert.ok(await p.evaluate(()=>window.cleared))
   await p.reload()
   await click('练习记录')
   await click('导出全部')
-  assert.match(await p.evaluate(()=>window.saved),/轻柔起音/)
+  assert.match(await p.evaluate(()=>window.saved),/分句朗读/)
   assert.deepEqual(errors,[])
-  console.log('APK OK: voice assets, 559 sets, storage, simulated speech, permission, recording, replay, cleanup, export, '+(play?'Play update bridge':expected?'in-app update bridge':'no Play controls'))
+  console.log('APK OK: ASR assets, 493 sets, storage, simulated transcription, permission, recording, replay, cleanup, export, '+(play?'Play update bridge':expected?'in-app update bridge':'no Play controls'))
 } finally {
   await browser.close()
 }

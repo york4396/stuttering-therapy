@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { House, LibraryBig, ChartNoAxesColumn, CircleHelp, Settings, ShieldCheck, CheckCircle2 } from 'lucide-react'
 import { exercises } from './content'
 import { dayIndex } from './materials'
-import { type Entry, defaults, useDate, useLocal, validEntries, validSettings } from './data'
+import { type Entry, defaults, useDate, useLocal, validEntries, validSettings, migrateSettings } from './data'
 import { Home, Library, History, Preferences, PlanEditor, Guide } from './dashboard'
 import { Practice } from './Practice'
 import './styles.css'
@@ -17,7 +17,7 @@ type Page = typeof pages[number]['key']
 type Panel = 'guide' | 'settings' | 'plan' | undefined
 
 function App() {
-  const [settings, setSettings, settingsError] = useLocal('prefs', defaults, validSettings)
+  const [settings, setSettings, settingsError] = useLocal('prefs', defaults, validSettings, migrateSettings)
   const [records, setRecords, recordsError] = useLocal<Entry[]>('records', [], validEntries)
   const [page, setPage] = useState<Page>('home')
   const [panel, setPanel] = useState<Panel>()
@@ -68,7 +68,7 @@ function App() {
       </div>
     </header>
     {(settingsError || recordsError) && <p className="warning" role="alert">浏览器本地存储异常，记录可能无法保留。请允许网站存储或及时导出记录。</p>}
-    {active ? <Practice key={lesson} id={lesson} next={queue[1]} settings={settings}
+    {active ? <Practice key={lesson} id={lesson} changeRhythm={rhythm=>setSettings({...settings,rhythm})} next={queue[1]} settings={settings}
       initialSet={selected ?? dayIndex(now)}
       onExit={() => setQueue([])}
       onSave={(entry, proceed) => {

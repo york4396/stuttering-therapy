@@ -17,6 +17,7 @@ if [[ -x "$cache/gradle-8.13/bin/gradle" ]]; then gradle="$cache/gradle-8.13/bin
 case "${1:-direct}" in
   direct)
     keydir="$HOME/.android/manmanshuo-local"
+    [[ -x "${MANMAN_JDK25:-$cache/jdk25}/bin/javac" ]] || { echo '请将 MANMAN_JDK25 设置为 JDK 25 主目录，供直装版编译本地对话组件。'; exit 1; }
     task=assembleDirectRelease
     # A changed certificate would require an uninstall. Stop before generating
     # or copying a replacement if the original signing material is missing.
@@ -29,7 +30,7 @@ case "${1:-direct}" in
   *) echo '用法：android/build.sh direct 或 android/build.sh play'; exit 1 ;;
 esac
 
-node scripts/offline-voice.mjs
+node scripts/offline-recognition.mjs
 args=("$task")
 if [[ "$task" == assembleDirectRelease ]]; then
   previous=0

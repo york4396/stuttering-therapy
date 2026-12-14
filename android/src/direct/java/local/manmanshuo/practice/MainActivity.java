@@ -25,6 +25,7 @@ import java.util.concurrent.Executors;
 public final class MainActivity extends PracticeActivity {
     private static final int AUTHORIZE = 4, INSTALL = 5;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private LocalChat localChat;
     private ReleaseDownload active;
     private AlertDialog dialog;
     private ProgressBar bar;
@@ -41,6 +42,8 @@ public final class MainActivity extends PracticeActivity {
     }
 
     @Override protected void addDistributionTools(WebView page) {
+        localChat = new LocalChat(this,page);
+        page.addJavascriptInterface(localChat,"ManmanChat");
         page.addJavascriptInterface(new Updates(), "ManmanUpdate");
     }
 
@@ -215,6 +218,10 @@ public final class MainActivity extends PracticeActivity {
 
     @Override public void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request,result,data);
+        if (request == LocalChat.PICK) {
+            localChat.picked(result == RESULT_OK && data != null ? data.getData() : null);
+            return;
+        }
         if (request == AUTHORIZE) {
             authorizing = false;
             if (!getPackageManager().canRequestPackageInstalls()) {
@@ -229,6 +236,7 @@ public final class MainActivity extends PracticeActivity {
     @Override protected void onDestroy() {
         cancel();
         worker.shutdownNow();
+        if (localChat != null) localChat.close();
         super.onDestroy();
     }
 }
