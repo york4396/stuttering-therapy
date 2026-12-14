@@ -1,0 +1,12 @@
+慢慢说 · 安卓离线朗读
+
+中文语音使用小雅（Xiǎo Yǎ，zh_CN，medium，22,050 Hz）。本项目供个人非商业练习。
+模型说明中标明训练数据仅限非商业使用，另见安装包内的 mandarin/MODEL_CARD。
+https://huggingface.co/rhasspy/piper-voices/blob/main/zh/zh_CN/xiao_ya/medium/MODEL_CARD
+https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-zh_CN-xiao_ya-medium-int8.tar.bz2
+项目在词典中补充了“一套”的变调，单独朗读“一”时使用一声。
+
+sherpa-onnx 2.0.3 采用 Apache-2.0 许可，见 sherpa-onnx.txt。
+https://github.com/k2-fsa/sherpa-onnx
+ONNX Runtime 采用 MIT 许可，见 onnxruntime.txt。
+https://github.com/microsoft/onnxruntime

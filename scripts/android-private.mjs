@@ -11,7 +11,7 @@ const project = JSON.parse(readFileSync(new URL('../android/repository.json',imp
 const asset = '.android-build/manmanshuo.apk'
 const sdk = process.env.ANDROID_HOME || '.android-build/sdk'
 function gh(...args) {
-  return execFileSync('gh',args,{encoding:'utf8',timeout:120000,
+  return execFileSync('gh',args,{encoding:'utf8',timeout:600000,
     env:{...process.env,GH_HOST:'github.com',GH_PROMPT_DISABLED:'1'}}).trim()
 }
 

@@ -33,3 +33,6 @@ android/local.properties
 *.log
 *.local
 慢慢说-练习记录*.txt
+
+# User-provided screenshots are private.
+.codex-attachments/

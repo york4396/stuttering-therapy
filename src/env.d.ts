@@ -8,10 +8,17 @@ interface Window {
   ManmanAndroid?: {
     version?: () => string
     updatePage?: () => string
-    speak: (phrase: string, rate: number, token: number) => void
-    silence: () => void
     saveNotes: (text: string) => void
   }
-  manmanSpeechEnd?: (token: number, ok: boolean) => void
+  ManmanAudio?: {
+    speak: (phrase: string, rate: number, token: number) => void
+    silence: () => void
+    record: (token: number) => void
+    stop: (token: number) => void
+    replay: (token: number) => void
+    clear: () => void
+    settings: () => void
+  }
+  manmanAudioEvent?: (token: number, state: string, durationMs: number) => void
   manmanBack?: () => boolean
 }

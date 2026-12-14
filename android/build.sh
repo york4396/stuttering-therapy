@@ -29,6 +29,7 @@ case "${1:-direct}" in
   *) echo '用法：android/build.sh direct 或 android/build.sh play'; exit 1 ;;
 esac
 
+node scripts/offline-voice.mjs
 args=("$task")
 if [[ "$task" == assembleDirectRelease ]]; then
   previous=0

@@ -1,32 +1,25 @@
 package local.manmanshuo.practice;
 
-import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
-import android.speech.tts.TextToSpeech;
-import android.speech.tts.UtteranceProgressListener;
-import android.speech.tts.Voice;
 import android.view.View;
 import android.webkit.*;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
-import java.util.Set;
 
 public class MainActivity extends Activity {
     // WebView uses a stable HTTPS origin for bundled content and local storage.
     // This URL is never fetched. No page from a network may use the bridge.
     private static final String ORIGIN = "https://appassets.androidplatform.net/";
-    private static final int RECORD = 1, EXPORT = 2;
+    private static final int EXPORT = 2;
     private WebView browser;
-    private PermissionRequest pending;
-    private TextToSpeech tts;
-    private boolean voiceReady;
+    private NativeAudio audio;
     private String exportText;
 
     @Override public void onCreate(Bundle state) {
@@ -61,26 +54,8 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
-        browser.setWebChromeClient(new WebChromeClient() {
-            @Override public void onPermissionRequest(PermissionRequest request) {
-                String[] resources = request.getResources();
-                Uri origin = request.getOrigin();
-                if (!"https".equals(origin.getScheme()) || !"appassets.androidplatform.net".equals(origin.getHost()) ||
-                    (origin.getPort() != -1 && origin.getPort() != 443) || pending != null ||
-                    resources.length != 1 || !PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resources[0])) {
-                    request.deny();
-                } else if (hasMicrophoneAccess()) {
-                    request.grant(new String[] {PermissionRequest.RESOURCE_AUDIO_CAPTURE});
-                } else {
-                    pending = request;
-                    requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, RECORD);
-                }
-            }
-            @Override public void onPermissionRequestCanceled(PermissionRequest request) {
-                if (pending == request) pending = null;
-            }
-        });
-        tts = new TextToSpeech(getApplicationContext(), status -> runOnUiThread(() -> initVoice(status)));
+        audio = new NativeAudio(this, browser);
+        browser.addJavascriptInterface(audio, "ManmanAudio");
         try (InputStream in = getAssets().open("index.html"); ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
             byte[] buf = new byte[16384];
             int n;
@@ -95,66 +70,21 @@ public class MainActivity extends Activity {
     // Only the Google Play build attaches an update interface.
     protected void addDistributionTools(WebView page) {}
 
-    private boolean hasMicrophoneAccess() {
-        return checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
-    }
-
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(code, permissions, grants);
-        if (code != RECORD || pending == null) return;
-        PermissionRequest request = pending;
-        pending = null;
-        if (hasMicrophoneAccess()) request.grant(new String[] {PermissionRequest.RESOURCE_AUDIO_CAPTURE});
-        else request.deny();
+        if (code == NativeAudio.MIC_PERMISSION) {
+            audio.permissionResult(grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED);
+        }
     }
 
     protected final void notifyUser(String message) {
         Toast.makeText(this, message, Toast.LENGTH_LONG).show();
     }
 
-    private void initVoice(int status) {
-        if (isDestroyed() || tts == null || status != TextToSpeech.SUCCESS) return;
-        Set<Voice> voices = tts.getVoices();
-        if (voices == null) return;
-        for (Voice v : voices) {
-            if (v.isNetworkConnectionRequired() || (v.getFeatures() != null && v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED))) continue;
-            String lang = v.getLocale().getLanguage();
-            if (!("zh".equals(lang) || "cmn".equals(lang)) || !"CN".equals(v.getLocale().getCountry())) continue;
-            if (tts.setVoice(v) != TextToSpeech.SUCCESS) continue;
-            tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                public void onStart(String id) {}
-                public void onDone(String id) { speechEnded(id, true); }
-                public void onError(String id) { speechEnded(id, false); }
-            });
-            voiceReady = true;
-            break;
-        }
-    }
-
-    private void speechEnded(String id, boolean ok) {
-        if (id == null || !id.matches("[0-9]{1,16}")) return;
-        runOnUiThread(() -> {
-            if (!isDestroyed()) browser.evaluateJavascript(
-                "window.manmanSpeechEnd?.(" + id + "," + ok + ")", null);
-        });
-    }
-
     public final class OfflineTools {
         @JavascriptInterface public String version() { return BuildConfig.VERSION_NAME; }
         @JavascriptInterface public String updatePage() { return BuildConfig.UPDATE_PAGE; }
 
-        @JavascriptInterface public void speak(String text, float rate, int id) {
-            runOnUiThread(() -> {
-                if (isDestroyed()) return;
-                String token = String.valueOf(id);
-                if (!voiceReady || text == null || text.length() > 500) { speechEnded(token, false); return; }
-                tts.setSpeechRate(Math.max(0.7f, Math.min(1f, rate)));
-                if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, token) != TextToSpeech.SUCCESS) speechEnded(token, false);
-            });
-        }
-        @JavascriptInterface public void silence() {
-            runOnUiThread(() -> { if (tts != null && voiceReady) tts.stop(); });
-        }
         @JavascriptInterface public void saveNotes(String text) {
             runOnUiThread(() -> {
                 if (isDestroyed() || exportText != null || text == null) return;
@@ -197,15 +127,22 @@ public class MainActivity extends Activity {
         });
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        audio.resume();
+    }
+    @Override protected void onPause() {
+        audio.pause();
+        super.onPause();
+    }
     @Override protected void onStop() {
-        if (tts != null && voiceReady) tts.stop();
+        audio.background();
         browser.evaluateJavascript("window.dispatchEvent(new Event('pagehide'))", null);
         super.onStop();
     }
     @Override protected void onDestroy() {
-        if (pending != null) pending.deny();
-        voiceReady = false;
-        if (tts != null) tts.shutdown();
+        audio.close();
+        browser.removeJavascriptInterface("ManmanAudio");
         browser.removeJavascriptInterface("ManmanAndroid");
         browser.destroy();
         super.onDestroy();

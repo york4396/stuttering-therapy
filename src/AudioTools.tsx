@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Mic, Volume2, Square, Trash2, LoaderCircle } from 'lucide-react'
 import { elapsed } from './data'
+import { AndroidAudio } from './AndroidAudio'
 
 let speechToken = 0
 type Capture = { recorder: MediaRecorder; startedAt: number; timer: number }
@@ -10,9 +11,13 @@ function release(capture: Capture) {
   capture.recorder.stream.getTracks().forEach(t => t.stop())
 }
 
-export function AudioTools({ phrase, speed, inactive }: {
-  phrase: string; speed: number; inactive: boolean
-}) {
+type Props = { phrase: string; speed: number; inactive: boolean }
+export function AudioTools(props: Props) {
+  if (window.ManmanAudio) return <AndroidAudio audio={window.ManmanAudio} {...props}/>
+  return <BrowserAudio {...props}/>
+}
+
+function BrowserAudio({ phrase, speed, inactive }: Props) {
   const [speaking,setSpeaking] = useState(false)
   const [requesting,setRequesting] = useState(false)
   const [seconds,setSeconds] = useState<number | null>(null)
@@ -26,7 +31,6 @@ export function AudioTools({ phrase, speed, inactive }: {
 
   function silence() {
     speakingId.current = ++speechToken
-    window.ManmanAndroid?.silence()
     window.speechSynthesis?.cancel()
     setSpeaking(false)
   }
@@ -39,21 +43,13 @@ export function AudioTools({ phrase, speed, inactive }: {
   }
   useEffect(() => {
     alive.current = true
-    if (window.ManmanAndroid) {
-      window.manmanSpeechEnd = (token, ok) => {
-        if (token !== speakingId.current) return
-        setSpeaking(false)
-        if (!ok) setMessage('本机普通话语音暂不可用。可检查离线中文语音包，或直接看文字练习。')
-      }
-    } else window.speechSynthesis?.getVoices()
+    window.speechSynthesis?.getVoices()
     return () => {
       alive.current = false
       ++version.current
       if (active.current) release(active.current)
       active.current = null
       speakingId.current = ++speechToken
-      delete window.manmanSpeechEnd
-      window.ManmanAndroid?.silence()
       window.speechSynthesis?.cancel()
     }
   }, [])
@@ -120,11 +116,6 @@ export function AudioTools({ phrase, speed, inactive }: {
     const id = ++speechToken
     speakingId.current = id
     const sentence = phrase.replaceAll(' / ', '，')
-    if (window.ManmanAndroid) {
-      setSpeaking(true)
-      window.ManmanAndroid.speak(sentence, speed, id)
-      return
-    }
     const synth = window.speechSynthesis
     const voices = synth?.getVoices().filter(v => v.localService && /^(zh|cmn)[-_](CN|Hans)/i.test(v.lang))
     if (!voices?.length) {
