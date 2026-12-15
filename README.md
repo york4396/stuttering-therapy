@@ -4,6 +4,8 @@
 
 **[下载安卓版 APK](https://github.com/york4396/stuttering-therapy/releases/latest/download/manmanshuo.apk)**（Android 8 及以上） · [历史版本](https://github.com/york4396/stuttering-therapy/releases)
 
+![慢慢说首页](docs/首页预览.png)
+
 ## 使用方式
 
 ### 第一次练习
