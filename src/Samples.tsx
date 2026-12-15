@@ -29,7 +29,7 @@ export const deleteSample=(id?:string)=>store(s=>id?s.delete(id):s.clear())
 export function nativeSample(slot:number) {
   const audio=window.ManmanAudio!
   const rate=audio.sampleRate!(slot)
-  if(![16000,44100,48000].includes(rate))throw Error()
+  if(![8000,16000,44100,48000].includes(rate))throw Error()
   const header=new ArrayBuffer(44), data=new DataView(header)
   const pieces:BlobPart[]=[header]
   let size=0

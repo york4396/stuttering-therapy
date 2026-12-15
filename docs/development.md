@@ -13,7 +13,7 @@ npm run dev
 - `npm run preview -- --port 4173 --strictPort` 在本机预览构建结果。
 - `npm test` 重新构建并用本机 Chrome 运行 Playwright 测试。
 
-[练习内容](../src/content.ts) · [日常素材](../src/materials/) · [渐进练习](../src/path.ts) · [首页插画](illustration.md)
+[练习内容](../src/content.ts) · [日常素材](../src/materials/) · [更多练习](../src/path.ts) · [首页插画](illustration.md)
 
 ## 安卓构建
 

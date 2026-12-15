@@ -1,11 +1,10 @@
 import { createRoot } from 'react-dom/client'
 import { useEffect, useState } from 'react'
 import { House, LibraryBig, ChartNoAxesColumn, CircleHelp, Settings, ShieldCheck, CheckCircle2 } from 'lucide-react'
-import { exercises } from './content'
 import { dayIndex } from './materials'
 import { type Entry, defaults, useDate, useLocal, validEntries, validSettings, migrateSettings } from './data'
-import { Home, Library, History, Preferences, PlanEditor, Guide } from './dashboard'
-import { type Stage, stages, validStage, initialChoice } from './path'
+import { Home, Library, History, Preferences, Guide } from './dashboard'
+import { type Stage, initialChoice } from './path'
 import { deleteSample } from './Samples'
 import { Practice } from './Practice'
 import './styles.css'
@@ -17,25 +16,21 @@ const pages = [
   { key: 'history', name: '练习记录', icon: ChartNoAxesColumn },
 ] as const
 type Page = typeof pages[number]['key']
-type Panel = 'guide' | 'settings' | 'plan' | undefined
+type Panel = 'guide' | 'settings' | undefined
 
 function App() {
   const [settings, setSettings, settingsError] = useLocal('prefs', defaults, validSettings, migrateSettings)
   const [records, setRecords, recordsError] = useLocal<Entry[]>('records', [], validEntries)
   const [page, setPage] = useState<Page>('home')
-  const [stage,setStage]=useState<Stage>()
-  const [resume,remember,pathError]=useLocal<Stage>('stage',0,validStage)
+  const [practice,setPractice]=useState<{id:string; index:number; stage?:Stage; daily:boolean}>()
   const [panel, setPanel] = useState<Panel>()
-  const [queue, setQueue] = useState<string[]>([])
-  const [selected, setSelected] = useState<number>()
   const [notice, setNotice] = useState('')
   const now = useDate()
-  const lesson = queue[0]
-  const active = !!lesson
+  const active=!!practice
   useEffect(() => {
-    document.title = '慢慢说 · ' + (active ? (stage!==undefined?stages[stage].title:exercises[lesson].name) : pages.find(p => p.key === page)?.name)
+    document.title = '慢慢说 · ' + (practice ? '练习中' : pages.find(p => p.key === page)?.name)
     window.scrollTo(0,0)
-  }, [lesson, stage, page])
+  }, [practice, page])
   useEffect(() => {
     if (!notice) return
     const timer = setTimeout(() => setNotice(''), 2500)
@@ -43,14 +38,9 @@ function App() {
   }, [notice])
   const close = () => setPanel(undefined)
   const navigate = (key: Page) => { setNotice(''); setPage(key); window.scrollTo(0,0) }
-  const start = (ids: string[], index?: number) => { setStage(undefined); setSelected(index); setQueue(ids); setNotice('') }
-  const openStage=(n:Stage)=>{
+  function start(id:string,index?:number,stage?:Stage,daily=false) {
     setNotice('')
-    if(n===5){setQueue([]);setStage(undefined);navigate('history');return}
-    remember(n)
-    setStage(n)
-    setSelected(initialChoice(n,dayIndex(now)))
-    setQueue([stages[n].lesson])
+    setPractice({id,stage,daily,index:index??initialChoice(stage,dayIndex(now))})
   }
   async function erase(id?:string) {
     try {
@@ -88,21 +78,18 @@ function App() {
         </div>}
       </div>
     </header>
-    {(settingsError || pathError || recordsError) && <p className="warning" role="alert">浏览器本地存储异常，记录可能无法保留。请允许网站存储或及时导出记录。</p>}
-    {active ? <Practice key={lesson+'-'+stage} stage={stage} id={lesson} changeRhythm={rhythm=>setSettings({...settings,rhythm})} next={queue[1]} settings={settings}
-      initialSet={selected ?? dayIndex(now)}
-      onExit={() => setQueue([])}
-      onSave={(entry, proceed) => {
+    {(settingsError || recordsError) && <p className="warning" role="alert">浏览器本地存储异常，记录可能无法保留。请允许网站存储或及时导出记录。</p>}
+    {practice ? <Practice id={practice.id} stage={practice.stage} daily={practice.daily} initialSet={practice.index}
+      changeRhythm={rhythm=>setSettings({...settings,rhythm})} settings={settings} onExit={()=>setPractice(undefined)}
+      onSave={entry=>{
         const persisted=setRecords([entry,...records])
         if(!persisted && entry.sample) void deleteSample(entry.id).catch(()=>{})
-        if(stage!==undefined && proceed){openStage((stage+1) as Stage);return}
-        setSelected(undefined)
-        setQueue(proceed ? queue.slice(1) : [])
-        if (!proceed) setNotice('本次练习已记录')
+        setPractice(undefined)
+        if(persisted)setNotice('本次练习已记录')
       }}/> :
       <main className="wrap main">
-        {page === 'home' && <Home stage={resume} openStage={openStage} now={now} records={records} plan={settings.plan} edit={() => setPanel('plan')}
-          start={start} goToHistory={() => navigate('history')}/>}
+        {page === 'home' && <Home now={now} records={records}
+          start={()=>start('phrasing',undefined,undefined,true)} goToHistory={() => navigate('history')}/>}
         {page === 'library' && <Library start={start}/>}
         {page === 'history' && <History now={now} records={records} remove={erase}
           practice={() => navigate('home')}/>}
@@ -110,9 +97,6 @@ function App() {
           <span className="inline"><ShieldCheck size={15}/>练习数据仅保存在本机</span>
         </footer>
       </main>}
-    {panel === 'plan' && <PlanEditor close={close} plan={settings.plan} save={plan => {
-      setSettings({ ...settings,plan }); close(); setNotice('练习计划已更新')
-    }}/>}
     {panel === 'guide' && <Guide close={close}/>}
     {panel === 'settings' && <Preferences close={close} value={settings} change={setSettings} hasRecords={!!records.length}
       clear={()=>erase()}/>}

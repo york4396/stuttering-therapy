@@ -12,6 +12,7 @@ export type Entry = {
   feeling: string
   note: string
   stage?: number
+  daily?: boolean
   expression?: string
   ease?: string
   sample?: string
@@ -37,7 +38,6 @@ export function duration(s: number) {
 export function totalTime(entries: Entry[]) {
   return entries.reduce((n, entry) => n + entry.seconds, 0)
 }
-export const planLength = (plan: string[]) => plan.reduce((n, id) => n + exercises[id].minutes, 0)
 export function useDate() {
   const [date, setDate] = useState(() => new Date())
   useEffect(() => {
@@ -85,7 +85,7 @@ export function migrateSettings(value: Settings): Settings {
   return {plan:plan.length ? plan : defaultPlan, showTimer:value.showTimer, rhythm:value.rhythm ?? -1}
 }
 const known = (id: string) => id === 'onset' || Object.hasOwn(exercises,id)
-export const entryTitle=(e:Entry)=>e.stage!==undefined&&validStage(e.stage)?stages[e.stage].title:historyLesson(e.lesson).name
+export const entryTitle=(e:Entry)=>e.daily?'今日练习':e.stage!==undefined&&validStage(e.stage)?stages[e.stage].title:historyLesson(e.lesson).name
 export function validEntries(entries: Entry[]) {
   return Array.isArray(entries) && entries.every(e => known(e.lesson)
     && [e.id,e.set,e.feeling,e.note,e.date].every(v => typeof v === 'string')

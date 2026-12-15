@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Check, Search, ChevronRight, X } from 'lucide-react'
 import { exercises } from './content'
-import { themes, classics, dayIndex } from './materials'
+import { themes, classics, dayIndex, dailyCount } from './materials'
 import { Art, Modal } from './ui'
 
 const catalog = Object.entries(exercises).flatMap(([id, exercise]) => exercise.materials.map((material,index) => ({
@@ -10,12 +10,12 @@ const catalog = Object.entries(exercises).flatMap(([id, exercise]) => exercise.m
 })))
 
 type Props = {
-  lesson?: string; active?: number
+  lesson?: string; active?: number; paired?:boolean
   close: () => void
   choose: (id: string, index: number) => void
 }
 
-export function MaterialPicker({lesson,active,close,choose}: Props) {
+export function MaterialPicker({lesson,active,paired,close,choose}: Props) {
   const [topic,setTopic] = useState('')
   const [filter,setFilter] = useState(lesson || '')
   const [query,setQuery] = useState('')
@@ -23,7 +23,7 @@ export function MaterialPicker({lesson,active,close,choose}: Props) {
   const daily = dayIndex(new Date())
   const terms = query.trim().split(/\s+/)
   const matches = catalog.filter(item =>
-    (!filter || item.id === filter) && (!topic || item.material.topic === topic) &&
+    (!paired || item.index<dailyCount) && (!filter || item.id === filter) && (!topic || item.material.topic === topic) &&
     terms.every(word => item.text.includes(word) || item.material.topic === word)
   ).sort((a,b) => Number(b.index === daily) - Number(a.index === daily) || a.index - b.index)
   function sample(preview: string, prompts: string[]) {
@@ -40,7 +40,7 @@ export function MaterialPicker({lesson,active,close,choose}: Props) {
       <div className="picker-filters">
         <select value={topic} aria-label="筛选主题" onChange={e => {setTopic(e.target.value); setLimit(30)}}>
           <option value="">全部主题</option>
-          {[...themes,classics].map(t => <option key={t}>{t}</option>)}
+          {(paired?themes:[...themes,classics]).map(t => <option key={t}>{t}</option>)}
         </select>
         {!lesson && <select aria-label="筛选练习" value={filter} onChange={e => {setFilter(e.target.value);setLimit(30)}}>
           <option value="">全部练习</option>

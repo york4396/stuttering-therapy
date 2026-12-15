@@ -72,15 +72,9 @@ nav button[aria-current]:after { content: ""; position: absolute; bottom: 0; hei
 .hero strong { font-weight: 600; color: #24493e; font-family: Arial,sans-serif; font-size: 1.06em }
 .hero-button { margin-top: 27px; min-width: 166px; min-height: 50px; font-size: 17px; letter-spacing: .7px; gap: 11px; box-shadow: 0 5px 12px rgba(34,106,83,.13) }
 .dashboard { display: grid; grid-template-columns: minmax(0,1.87fr) minmax(344px,1fr); gap: 28px; margin-top: 30px }
-.plan-heading { margin: 0 2px 16px }
-.plan-heading h2 { font-size: 23px; letter-spacing: .5px }
-.count { font-size: 14px; font-weight: 600; color: var(--accent); padding: 4px 11px; background: #e4f1e9; border-radius: 100px; margin-left: 5px; font-family: Arial,sans-serif; line-height: 1.3 }
-.lesson-list,aside { display: flex; flex-direction: column }
-.lesson-list { gap: 14px }
 .card { background: #fff; border: 1px solid var(--line); border-radius: 19px; box-shadow: var(--shadow) }
 button.card { text-align: left }
 button.card:hover { border-color: #bfd9cc; box-shadow: 0 5px 16px rgba(36,73,56,.075); transform: translateY(-1px) }
-.lesson { padding: 19px 23px; display: flex; align-items: center; min-height: 111px; gap: 21px }
 .art { display: inline-block; width: 72px; height: 72px; flex-shrink: 0; border-radius: 19px; background-color: #e5f5ea; overflow: hidden }
 .art>span { display: block; height: 100%; width: 100%; background: url('/spots.svg') 0 0/300% 200% no-repeat; mix-blend-mode: multiply }
 .art-1 { background-color: #e9f3fd }
@@ -93,14 +87,8 @@ button.card:hover { border-color: #bfd9cc; box-shadow: 0 5px 16px rgba(36,73,56,
 .art-4>span { background-position: 50% 100% }
 .art-5 { background-color: #f4f6df }
 .art-5>span { background-position: 100% 100% }
-.lesson-copy { margin-right: auto; display: flex; flex-direction: column; gap: 7px }
-.lesson-title { font-size: 19px; letter-spacing: .4px }
-.intro { font-size: 14.5px; color: var(--muted); line-height: 1.6 }
 .time,.completed { font-size: 14px; color: var(--muted); gap: 6px; white-space: nowrap }
 .completed { color: var(--accent); font-weight: 500 }
-.next-circle { width: 37px; height: 37px; display: grid; place-items: center; background: #eff7f2; color: var(--accent); border-radius: 50%; flex-shrink: 0; margin-left: 4px; transition: background-color .2s }
-.lesson:hover .next-circle { background-color: #dff2e6 }
-aside { gap: 18px }
 .weekly { padding: 19px 24px 22px }
 .weekly h2 { font-size: 19px }
 .weekly .link { font-size: 13.5px }
@@ -115,13 +103,6 @@ aside { gap: 18px }
 .stats>div:not(:first-child):before { content: ''; position: absolute; left: 0; top: 12%; height: 76%; width: 1px; background: #e6ece8 }
 .stats strong { font: 600 26px/1.2 Arial,sans-serif; color: var(--ink); margin-right: 2px }
 .stats span { display: block; margin-top: 5px; color: var(--muted) }
-.tip { background: #fdf5e4; position: relative; border-radius: 19px; padding: 17px 24px 21px; color: #694921; min-height: 139px; overflow: hidden; border: 1px solid #f4ead2 }
-.tip h3 { display: flex; align-items: center; gap: 7px; font-size: 17px }
-.tip h3 svg { color: #bc781f }
-.tip .icon-btn { color: #92754f; margin-right: -8px; height: 32px; width: 32px; z-index: 1 }
-.tip .icon-btn:hover { background-color: #f2e5c8; color: #6a5438 }
-.tip p { font-size: 14.5px; color: #715e43; margin-top: 9px; position: relative; width: 75%; z-index: 1; line-height: 1.85 }
-.art.plant { position: absolute; width: 116px; height: 116px; bottom: -18px; right: -6px; mix-blend-mode: multiply; background: transparent; transform: rotate(8deg) }
 footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 17px; font-size: 12.5px; color: #70817a; padding-block: 34px 30px }
 footer .inline { gap: 5px }
 .warning { background: #fff1d6; text-align: center; padding: 10px; color: #813f20; font-size: 14px }
@@ -176,12 +157,7 @@ dialog::backdrop { background: rgba(20,44,35,.34); backdrop-filter: blur(3px) }
 .source { color: var(--accent); font-weight: 500; font-size: 15px; text-decoration: none; display: block; margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px }
 .source:hover { color: var(--deep); text-decoration: underline }
 .source span { display: block; color: var(--muted); font-size: 13px; margin-top: 4px }
-.options { display: grid; row-gap: 8px; margin: 17px 0 10px }
-.options button { display: flex; align-items: center; padding: 8px 13px; border: 1px solid var(--line); border-radius: 14px; gap: 11px; font-weight: 550; font-size: 15px }
-.options button[aria-pressed=true],.feelings button[aria-pressed=true] { border-color: #65ab92; background: #f0f9f4; color: var(--accent) }
-.options .art { width: 38px; height: 38px; border-radius: 10px }
-.options .time { margin-left: auto; font-weight: 400; font-size: 13px }
-.order { width: 22px; height: 22px; border-radius: 50%; border: 1px solid #d2ded7; font-size: 14px; display: grid; place-items: center }
+.feelings button[aria-pressed=true] { border-color: #65ab92; background: #f0f9f4; color: var(--accent) }
 [aria-pressed=true] .order { background: var(--accent); border-color: var(--accent); color: #fff }
 .actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 24px }
 .actions .text-button:first-child { margin-right: auto }
@@ -241,22 +217,11 @@ textarea { margin-top: 12px; border-radius: 14px; width: 100%; border: 1px solid
 @media (max-width: 1080px) {
   .wrap { width: 93% }
   .dashboard { gap: 19px; grid-template-columns: minmax(0,1.75fr) minmax(328px,1fr) }
-  .lesson { gap: 14px; padding: 17px 16px }
-  .lesson-copy { gap: 6px }
   .art { width: 64px; height: 64px; border-radius: 16px }
-  .intro { font-size: 14px }
-  .next-circle { width: 32px; height: 32px; margin-left: 0 }
   .weekly { padding-inline: 19px }
-  .tip { padding-inline: 19px }
   nav { gap: 25px }
 }
 @media (max-width: 930px) {
-  .lesson { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 15px; min-height: 120px }
-  .lesson .art { grid-row: span 2 }
-  .lesson-title { font-size: 18px }
-  .lesson .time,.lesson .completed { grid-column: 2; font-size: 13px }
-  .next-circle { grid-row: 1/3; grid-column: 3 }
-  .intro { font-size: 13px }
   .brand { font-size: 21px; gap: 7px }
   .logo { width: 36px; height: 36px }
   nav { gap: 20px }
@@ -272,12 +237,6 @@ textarea { margin-top: 12px; border-radius: 14px; width: 100%; border: 1px solid
   .header-actions .divider,.header-actions span { display: none }
   .header-actions .text-button { width: 34px; justify-content:center }
   .dashboard { grid-template-columns: minmax(0,1fr) }
-  .lesson { display: flex; gap: 19px; min-height: 101px; padding: 15px 20px }
-  .lesson .time,.lesson .completed { font-size: 14px }
-  .intro { font-size: 14px }
-  aside { display: grid; grid-template-columns: 1.35fr 1fr; gap: 15px }
-  .tip p { width: 100% }
-  .tip .plant { width: 107px; height: 107px; right: 0 }
   .site-header .header-inner { display: flex; justify-content: space-between; height: 66px }
   nav { gap: 12px }
   nav button { font-size: 14px; gap: 5px }
@@ -308,28 +267,14 @@ textarea { margin-top: 12px; border-radius: 14px; width: 100%; border: 1px solid
   .hero p { font-size: 13.5px; letter-spacing: 0; color: #365349 }
   .hero-button { margin-top: 21px; min-width: 127px; min-height: 42px; font-size: 15px; padding: 0 20px; gap: 7px; letter-spacing: .3px }
   .hero-button svg { width: 14px }
-  .plan-heading { margin: 0 0 11px }
-  .plan-heading h2 { font-size: 20px }
-  .count { font-size: 13px; margin-left: 2px; padding: 3px 9px }
-  .lesson-list { gap: 11px }
-  .lesson { padding: 15px; display: grid; min-height: 90px; grid-template-columns: auto 1fr auto; gap: 4px 13px }
-  .card,.tip { border-radius: 16px }
+  .card { border-radius: 16px }
   .art { width: 58px; height: 58px; border-radius: 15px }
-  .lesson-copy { display: contents }
-  .lesson-title { grid-column: 2; grid-row: 1; align-self: end; font-size: 17px }
-  .lesson .intro { grid-column: 2/4; grid-row: 2; font-size: 12.5px; align-self: start }
-  .lesson .time,.lesson .completed { grid-column: 3; grid-row: 1; font-size: 12.5px; gap: 4px; align-self: end; padding-bottom: 3px }
-  .lesson .time svg,.lesson .completed svg { width: 14px; height: 14px }
-  .next-circle { display: none }
-  aside { display: flex; gap: 14px }
   .weekly { padding: 14px 19px 18px }
   .weekly h2 { font-size: 18px }
   .week-days { margin: 13px -6px 18px; gap: 2px }
   .week-days b { width: 32px; height: 32px }
   .stats { padding-top: 15px }
   .stats strong { font-size: 23px }
-  .tip { min-height: 131px; padding-block: 14px 19px }
-  .tip p { width: 76%; font-size: 14px }
   footer { gap: 7px; flex-direction: column; font-size: 12px; padding-block: 24px }
   .section-page { margin-top: 4px }
   .section-page h1 { font-size: 25px }
@@ -359,9 +304,6 @@ textarea { margin-top: 12px; border-radius: 14px; width: 100%; border: 1px solid
   .modal-top { padding: 14px 0 9px }
   .modal-top h2 { font-size: 19px }
   .modal-content p,.guide li { font-size: 14px }
-  .options button { gap: 8px; padding: 7px; font-size: 14px }
-  .options .time { font-size: 12px }
-  .options .time svg { display: none }
   .toast { bottom: calc(83px + env(safe-area-inset-bottom)) }
   .practice { width: calc(100% - 28px); margin-top: 10px }
   .practice-card { padding: 19px 16px }
@@ -393,15 +335,11 @@ textarea { margin-top: 12px; border-radius: 14px; width: 100%; border: 1px solid
 }
 @media (max-width: 380px) {
   .wrap { width: calc(100% - 24px) }
-  .lesson { padding: 12px; column-gap: 10px }
-  .lesson .art { width: 49px; height: 49px }
-  .lesson .intro { font-size: 12px }
   .hero p { font-size: 12px }
   .hero { background-position: 79% 50% }
   .week-days b { width: 29px; height: 29px }
   .practice-card { padding: 15px 12px }
   .practice h1 { font-size: 17px }
-  .reflection .actions .text-button { flex: 1 0 100% }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important }
@@ -424,16 +362,9 @@ textarea { margin-top: 12px; border-radius: 14px; width: 100%; border: 1px solid
   .hero-button { margin-top: 21px; min-height: 45px; min-width: 152px; font-size: 16px }
   .hero-content { padding-block: 23px }
   .dashboard { margin-top: 21px }
-  .plan-heading { margin-bottom: 11px }
-  .lesson-list { gap: 12px }
-  .lesson { min-height: 97px; padding-block: 14px }
-  .lesson .art { width: 64px; height: 64px; border-radius: 16px }
-  aside { gap: 14px }
   .weekly { padding-block: 13px 17px }
   .week-days { margin-block: 12px 16px }
   .stats { padding-top: 15px }
-  .tip { min-height: 123px; padding-block: 12px 15px }
-  .tip p { margin-top: 6px }
   footer { padding-block: 24px 18px }
   .practice { margin-block: 13px 20px }
   .practice-card { padding-block: 21px }
@@ -443,9 +374,6 @@ textarea { margin-top: 12px; border-radius: 14px; width: 100%; border: 1px solid
 }
 
 /* Daily material and searchable library */
-.lesson-copy { min-width: 0 }
-.intro { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-.intro b { color: #3e655a; font-weight: 550 }
 .find-material { min-height: 40px; padding: 0 17px; font-size: 14px }
 .choose-material { display: flex; align-items: center; gap: 7px; color: var(--deep); font-size: 15px; border: 1px solid #d8e8de; padding: 9px 13px 9px 16px; border-radius: 25px; min-width: 0 }
 .choose-material span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
@@ -474,8 +402,6 @@ textarea { margin-top: 12px; border-radius: 14px; width: 100%; border: 1px solid
 .material-list .more { justify-content: center; font-size: 14px; font-weight: 500 }
 .no-match { display: grid; justify-items: center; gap: 18px; margin-top: 40px; text-align: center }
 @media(max-width:680px) {
-  .lesson { grid-template-columns: auto minmax(0,1fr) auto }
-  .lesson .intro { white-space: normal; overflow-wrap: anywhere }
   .choose-material { max-width: 54%; gap: 3px; font-size: 13px; padding: 8px 8px 8px 11px }
   .material-details { margin-top: 7px; font-size: 13px }
   .material-details + .stepper { margin-bottom: 18px }

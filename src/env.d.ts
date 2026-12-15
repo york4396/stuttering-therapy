@@ -22,7 +22,8 @@ interface Window {
     silence: () => void
     transcribe: (token: number, slot: number) => void
     forget: (slot: number) => void
-    monitor?: (token:number, delay:number)=>void
+    listen?: (token:number, delay:number)=>void
+    setDelay?: (token:number, delay:number)=>void
     sampleRate?: (slot:number)=>number
     sampleChunk?: (slot:number, offset:number)=>string
     record: (token: number, slot: number) => void
@@ -32,6 +33,7 @@ interface Window {
     settings: () => void
   }
   manmanTranscript?: (token:number, text:string) => void
+  manmanInput?: (token:number, source:string)=>void
   manmanAudioEvent?: (token: number, state: string, durationMs: number) => void
   manmanBack?: () => boolean
 }

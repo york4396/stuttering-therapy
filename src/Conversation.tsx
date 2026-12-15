@@ -1,6 +1,6 @@
 import { partner } from './materials/topics'
-import { useEffect, useRef, useState } from 'react'
-import { Check, ChevronDown, Download, Lightbulb, RotateCw, Send } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ArrowRight, Check, ChevronDown, Download, Lightbulb, RotateCw, Send } from 'lucide-react'
 import type { Material } from './materials'
 import { AudioTools } from './AudioTools'
 
@@ -10,7 +10,7 @@ import type { BindSample } from './Samples'
 const progression=[5,0,6,1,2,3]
 const lengths=[[4,'单字'],[5,'短词'],[0,'2–3 字'],[6,'约 4 字'],[1,'5–6 字'],[2,'7–8 字'],[3,'自然说']] as const
 let serial = 0
-export function Conversation({material,inactive,paused,guided,bindSample,delay,options}:{delay:number;options:boolean;material:Material;inactive:boolean;paused:boolean;guided:boolean;bindSample:BindSample}) {
+export function Conversation({material,inactive,paused,guided,bindSample,options,onReview}:{onReview?:()=>void;options:boolean;material:Material;inactive:boolean;paused:boolean;guided:boolean;bindSample:BindSample}) {
   const chat = window.ManmanChat
   const [pace,setPace]=useState(guided?-1:3)
   const [style,setStyle]=useState('')
@@ -19,6 +19,8 @@ export function Conversation({material,inactive,paused,guided,bindSample,delay,o
   const [useAI,setAI] = useState(availability==='ready')
   const [lines,setLines] = useState<Line[]>([{mine:false,text:material.prompts[1]}])
   const [draft,setDraft] = useState('')
+  const [editing,setEditing]=useState(false)
+  function discardDraft() {setDraft('');setEditing(false)}
   const [hint,setHint] = useState(false)
   const [round,setRound] = useState(0)
   const currentPace=pace===-1?progression[Math.min(round,progression.length-1)]:pace
@@ -28,6 +30,7 @@ export function Conversation({material,inactive,paused,guided,bindSample,delay,o
   const [progress,setProgress] = useState(0)
   const [problem,setProblem] = useState('')
   const log = useRef<HTMLDivElement>(null)
+  const review=useRef<HTMLTextAreaElement>(null)
   const id = useRef(0)
   const input = useRef('')
   const suggested = material.prompts[0] === material.title
@@ -37,6 +40,18 @@ export function Conversation({material,inactive,paused,guided,bindSample,delay,o
   const setup = action === 'setup'
   const [expanded,setExpanded] = useState(false)
 
+  useLayoutEffect(()=>{
+    const box=review.current
+    if(!box || paused)return
+    function resize() {
+      if(!box)return
+      box.style.height='auto'
+      box.style.height=(box.scrollHeight+2)+'px'
+    }
+    resize()
+    window.addEventListener('resize',resize)
+    return ()=>window.removeEventListener('resize',resize)
+  },[editing,draft,pending,paused])
   useEffect(()=>{
     if (!chat) return
     window.manmanChatEvent = (token,state,value)=>{
@@ -55,7 +70,7 @@ export function Conversation({material,inactive,paused,guided,bindSample,delay,o
           const before=replace?old.slice(0,-1):[...old,{mine:true,text:sent}]
           return [...before,{mine:false,text:cleaned||fallback,guided:!cleaned}]
         })
-        if(!replace){setDraft('');setRound(n=>n+1)}
+        if(!replace){discardDraft();setRound(n=>n+1)}
         setHint(false)
       }
     }
@@ -108,7 +123,7 @@ export function Conversation({material,inactive,paused,guided,bindSample,delay,o
     } else {
       const follow = round===0 && suggested ? material.prompts[3] : followup(material,lines,text).question
       setLines(old=>[...old,{mine:true,text},{mine:false,text:follow}])
-      setDraft('')
+      discardDraft()
       setRound(n=>n+1)
       setHint(false)
     }
@@ -159,21 +174,31 @@ export function Conversation({material,inactive,paused,guided,bindSample,delay,o
     {currentPace!==3&&(!round||draft.trim())&&<div className="draft-cue"><small>{draft.trim()?'我的话 · 仅作停顿参考':'分组示例 · 可以按自己的节奏说'}</small>
       <p>{markPhrases(draft.trim()||(suggested||style?'我想先说一件最近的小事。':material.prompts[2]),currentPace)}</p>
     </div>}
-    <AudioTools delay={delay} {...bindSample(session+'-'+round,'第 '+(round+1)+' 轮回答')} key={session+'-'+round} slot={0}
-      inactive={inactive || pending} draft={draft} onText={setDraft} onBusy={setAudioBusy}/>
-    {draft.length>300&&<p role="alert">本轮有 {draft.length} 个字。请精简到 300 字以内再发送。</p>}
-    <textarea aria-label="我的回答" rows={draft.length>26?3:1} maxLength={300} value={draft} disabled={pending || audioBusy}
-      placeholder={window.ManmanAudio ? '也可以直接打字' : '写下想说的话，或用输入法语音输入'} onChange={e=>setDraft(e.target.value)}/>
-    <div className="spread send-row">
+    <AudioTools {...bindSample(session+'-'+round,'第 '+(round+1)+' 轮回答')} key={session+'-'+round} slot={0}
+      inactive={inactive || pending} draft={draft} onDiscard={discardDraft} onBusy={setAudioBusy}
+      onText={value=>{setDraft(value);setEditing(true)}}/>
+    {!window.ManmanAudio&&!editing&&!pending&&<button className="text-button link type-answer" onClick={()=>setEditing(true)}>输入回答</button>}
+    {editing&&!pending&&<label className="review-answer">
+      {window.ManmanAudio?'确认识别结果，可直接修改':'我的回答'}
+      {draft.length>300&&<span role="alert">本轮有 {draft.length} 个字。请精简到 300 字以内再发送。</span>}
+      <textarea ref={review} aria-label="我的回答" rows={1} maxLength={300} value={draft} disabled={audioBusy}
+        placeholder={window.ManmanAudio ? '修改识别结果' : '写下想说的话，或用输入法语音输入'} onChange={e=>setDraft(e.target.value)}/>
+    </label>}
+    {(!!round||editing||pending)&&<div className="spread send-row">
       <button className="text-button" style={{visibility:round||draft?'visible':'hidden'}} disabled={!!action || audioBusy} onClick={()=>{
-        setStyle('');setLines([{mine:false,text:material.prompts[1]}]); setDraft(''); setRound(0); setHint(false); setProblem('')
+        setStyle('');setLines([{mine:false,text:material.prompts[1]}]); discardDraft(); setRound(0); setHint(false); setProblem('')
         reset(s=>s+1)
         chat?.leave()
       }}><RotateCw size={14}/>重新开始</button>
-      {pending ? <button className="secondary" onClick={cancel}>取消回复</button> :
+      {pending ? <button className="secondary" onClick={cancel}>取消回复</button> : editing&&
       <button className="primary" disabled={!draft.trim() || draft.length>300 || audioBusy || setup} onClick={()=>send()}>
         {ai ? <><Send size={16}/>发送</> : <>继续聊<Check size={16}/></>}
       </button>}
-    </div>
+    </div>}
+    {onReview&&<div className="practice-bottom">
+      <button className={round&&!editing&&!pending?'primary':'text-button link'} disabled={audioBusy||pending} onClick={onReview}>
+        回顾练习<ArrowRight size={17}/>
+      </button>
+    </div>}
   </div>
 }

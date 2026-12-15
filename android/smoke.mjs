@@ -43,7 +43,16 @@ try {
         window.micId = token
         if (window.micState !== 'pending') window.manmanAudioEvent(token,window.micState || 'recording',0)
       },
-      stop(token) { window.manmanAudioEvent(token,'ready',1600) },
+      listen(token,delay) {
+        window.ear=token
+        window.manmanAudioEvent(token,'listening',0)
+        window.manmanInput(token,'bluetooth')
+      },
+      setDelay(token,delay) { if(token===window.ear)window.delay=delay },
+      stop(token) {
+        if(window.ear===token)window.ear=0
+        else window.manmanAudioEvent(token,'ready',1600)
+      },
       replay(token,slot) { window.replaySlot=slot; window.replayId = token },
       clear(){ window.cleared = true },
       settings(){ window.openSettings = true },
@@ -91,9 +100,15 @@ try {
   assert.equal(await p.getByRole('status').innerText(),'共 493 组')
   await p.evaluate(()=>window.manmanBack())
   await p.getByRole('dialog').waitFor({state:'hidden',timeout:1800})
-  await click('今日练习')
-  await click('开始练习')
+  await p.locator('.library-card').filter({hasText:'分句朗读'}).click()
   assert.equal(await p.getByRole('button',{name:'听例句'}).count(),0)
+  assert.equal(await p.getByRole('button',{name:'换成自己的话'}).count(),0)
+  await click('开启耳返')
+  await p.getByLabel('耳返延迟').selectOption('120')
+  assert.equal(await p.evaluate(()=>window.delay),120)
+  assert.match(await p.locator('.audio-tools [role=status]').innerText(),/蓝牙麦克风/)
+  await click('关闭耳返')
+  assert.equal(await p.getByRole('button',{name:'播放录音'}).count(),0)
   await p.evaluate(()=>window.micState='denied')
   await click('录音回听')
   await click('打开应用设置')
@@ -136,13 +151,17 @@ try {
   await click('停止回听')
   await p.evaluate(()=>window.cleared=false)
   await click('结束本项')
-  await click('保存并继续')
+  await click('保存记录')
+  await click('今日练习')
+  await click('开始练习')
+  await click('进入对话')
+  assert.equal(await p.getByLabel('我的回答').count(),0)
   await click('语音回答')
   await p.getByRole('button',{name:/停止录音/}).click()
   assert.equal(await p.getByLabel('我的回答').inputValue(),'加点辣椒')
   await click('继续聊')
   assert.equal(await p.locator('.mine').innerText(),'加点辣椒')
-  await click('结束本项')
+  await click('回顾练习')
   await click('保存记录')
   await p.getByRole('button',{name:'设置',exact:true}).waitFor()
   assert.ok(await p.evaluate(()=>window.cleared))
@@ -150,6 +169,7 @@ try {
   await click('练习记录')
   await click('导出全部')
   assert.match(await p.evaluate(()=>window.saved),/分句朗读/)
+  assert.match(await p.evaluate(()=>window.saved),/今日练习/)
   assert.deepEqual(errors,[])
   console.log('APK OK: ASR assets, 493 sets, storage, simulated transcription, permission, recording, replay, cleanup, export, '+(play?'Play update bridge':expected?'in-app update bridge':'no Play controls'))
 } finally {

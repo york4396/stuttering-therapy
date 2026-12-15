@@ -3,8 +3,8 @@ import { topics } from './materials/topics'
 import { type Material } from './materials'
 
 export const stages = [
-  { title:'短句起步', lesson:'phrasing', hint:'从一两个字开始，自己决定停多久' },
-  { title:'分词表达', lesson:'story', hint:'看图、造句，再用自己的话讲一件事' },
+  { title:'古文短读', lesson:'phrasing', hint:'从一两个字读起，再试着读完整句' },
+  { title:'看图表达', lesson:'story', hint:'看图、造句，再用自己的话讲一件事' },
   { title:'渐进对话', lesson:'dialogue', hint:'分几次说，准备好再把整句发出去' },
   { title:'自然表达', lesson:'dialogue', hint:'放下字数提示，跟着话题来回聊' },
   { title:'生活实践', lesson:'support', hint:'挑一件小事，和身边的人说几句' },
@@ -12,7 +12,6 @@ export const stages = [
 ] as const
 export type Stage = 0|1|2|3|4|5
 export const validStage = (v:number):v is Stage=>Number.isInteger(v)&&v>=0&&v<stages.length
-export const nextStage = (n:Stage) => Math.min(n+1,5) as Stage
 
 const passages = [
   ['小石潭记','从小丘西行百二十步，隔篁竹，闻水声，如鸣珮环，心乐之。','水声','你在什么地方听过好听的水声？'],

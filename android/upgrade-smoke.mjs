@@ -37,6 +37,13 @@ try {
   const errors = []
   page.on('pageerror', e => errors.push(e.message))
   await page.addInitScript(()=>{
+    window.ManmanAudio = {
+      record(id) { window.manmanAudioEvent(id,'recording',0) },
+      stop(id) { window.manmanAudioEvent(id,'ready',250) },
+      sampleRate() { return 16000 },
+      sampleChunk(slot,offset) { return offset?'':btoa(String.fromCharCode(0).repeat(8000)) },
+      clear(){}, silence(){}, forget(){},
+    }
     window.ManmanAndroid = {
       saveNotes(text){window.saved = text}
     }
@@ -48,9 +55,17 @@ try {
   const click = name => page.getByRole('button',{name,exact:true}).click()
   const records = async () => page.evaluate(() => JSON.parse(localStorage.getItem('manmanshuo-v1-records')))
   const prefs = async () => page.evaluate(() => JSON.parse(localStorage.getItem('manmanshuo-v1-prefs')))
-  async function practice(note) {
-    await click(/^(开始|继续)练习$/)
-    await click('结束本项')
+  async function practice(note,keepAudio=false) {
+    await click(/^((开始|继续)练习|再练一次)$/)
+    if(keepAudio) {
+      await click('录音回听')
+      await click(/停止录音/)
+      await click('选作对比录音')
+    }
+    if(await page.getByRole('button',{name:'进入对话',exact:true}).count()){
+      await click('进入对话')
+      await click('回顾练习')
+    }else await click('结束本项')
     await page.locator('textarea:visible').fill(note)
     // Only the final remaining item has no next exercise.
     await click(/^(保存并退出|保存记录)$/)
@@ -61,7 +76,7 @@ try {
   await page.getByRole('switch',{name:'显示练习计时'}).click()
   await page.locator('select').selectOption(old.code<=6 ? '0.75' : '1')
   await click('完成')
-  await practice('升级前的笔记')
+  await practice('升级前的笔记',old.code>=8)
   const prior = await records()
   const settings = await prefs()
   assert.equal(prior.length, 1)
@@ -74,6 +89,12 @@ try {
   await click('练习记录')
   if (old.code<=6) assert.match(await page.locator('.entry').innerText(),/轻柔起音/)
   assert.match(await page.locator('.entry').innerText(),/升级前的笔记/)
+  if(old.code>=8) {
+    assert.ok(prior[0].sample)
+    await click(/回听录音/)
+    await page.waitForFunction(()=>document.querySelector('audio.kept-clip')?.duration===0.25)
+    console.log('旧版保存的对比录音可读取。')
+  }
   assert.deepEqual(await records(), prior)
   assert.deepEqual(await prefs(), settings)
   await click('今日练习')

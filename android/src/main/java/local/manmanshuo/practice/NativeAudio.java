@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.AssetManager;
 import android.media.AudioAttributes;
+import android.media.AudioDeviceInfo;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioRecord;
@@ -38,18 +39,17 @@ public final class NativeAudio {
     private final WebView browser;
     private final AssetManager assets;
     private final AudioManager manager;
-    private final ExecutorService speaker = Executors.newSingleThreadExecutor();
+    private final ExecutorService processing = Executors.newSingleThreadExecutor();
     private final ExecutorService microphone = Executors.newSingleThreadExecutor();
     private final ExecutorService transcription = Executors.newSingleThreadExecutor();
     private OfflineRecognizer recognizer; // Only touched by transcription worker
     private volatile int analysis;
     private final Map<Integer,Clip> clips = new ConcurrentHashMap<>();
-    private int monitorId, monitorDelay = -1, permissionDelay = -1;
-    private int permissionSlot;
+    private int epoch;
     private volatile int generation;
     private int playback;
-    private int permissionRequest;
-    private Capture capture;
+    private CaptureSession.Request permissionRequest;
+    private CaptureSession capture;
     private boolean closed;
     private boolean foreground;
 
@@ -79,13 +79,15 @@ public final class NativeAudio {
 
     private void play(int id, Clip recording) {
         stopOutput();
-        if (capture != null || manager.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) {
+        if (capture!=null && capture.active()) { event(id,"busy");return; }
+        if (manager.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) {
             event(id,"volume");
             return;
         }
         final int task = generation;
         playback = id;
-        speaker.execute(() -> {
+        // Wait for the duplex Bluetooth channel to be released before media playback.
+        microphone.execute(() -> {
             boolean ok = false;
             try {
                 if (task != generation) return;
@@ -172,10 +174,13 @@ public final class NativeAudio {
             if (task != generation || track.getState() != AudioTrack.STATE_INITIALIZED) return false;
             track.play();
             int offset = 0;
+            short[] block=new short[4096];
             long deadline = SystemClock.elapsedRealtime() + sound.duration() + 5000;
             while (generation == task && SystemClock.elapsedRealtime() < deadline) {
                 if (offset < sound.count) {
-                    int n = track.write(sound.pcm, offset, Math.min(4096,sound.count - offset), AudioTrack.WRITE_NON_BLOCKING);
+                    int length=Math.min(block.length,sound.count-offset);
+                    for(int i=0;i<length;i++) block[i]=sound.replay(offset+i);
+                    int n = track.write(block,0,length,AudioTrack.WRITE_NON_BLOCKING);
                     if (n < 0) return false;
                     offset += n;
                     if (n > 0) continue;
@@ -213,48 +218,54 @@ public final class NativeAudio {
         if(count<=0)return "";
         byte[] bytes=new byte[count*2];
         for(int i=0;i<count;i++){
-            short x=clip.pcm[offset+i];
+            short x=clip.replay(offset+i);
             bytes[2*i]=(byte)x;
             bytes[2*i+1]=(byte)(x>>8);
         }
         return Base64.encodeToString(bytes,Base64.NO_WRAP);
     }
-    @JavascriptInterface public void monitor(int id,int ms){
+    /** A negative slot is monitor-only. It never allocates a Take or enters the clip map. */
+    @JavascriptInterface public void listen(int id,int ms) {
+        request(new CaptureSession.Request(id,-1,Math.max(0,Math.min(300,ms))));
+    }
+
+    @JavascriptInterface public void setDelay(int id,int ms) {
+        if(ms<0 || ms>300)return;
         activity.runOnUiThread(()->{
-            monitorId=id;
-            monitorDelay=ms>=0&&ms<=300?ms:-1;
+            CaptureSession.Request ear=capture==null?null:capture.monitor;
+            if(ear!=null && ear.id==id)ear.delay=ms;
         });
     }
 
     @JavascriptInterface public void record(int id, int slot) {
+        if(slot<0 || slot>3)return;
+        request(new CaptureSession.Request(id,slot,0));
+    }
+
+    private void request(CaptureSession.Request request) {
         activity.runOnUiThread(() -> {
-            if (closed || !foreground || slot < 0 || slot > 7 || capture != null || permissionRequest != 0) {
-                event(id, "busy");
+            if (closed || !foreground || permissionRequest!=null) {
+                event(request.id,"busy");
                 return;
             }
             stopOutput();
-            permissionSlot = slot;
-            permissionDelay=monitorId==id?monitorDelay:-1;
-            monitorId=0;
-            if (allowed()) { startCapture(id); return; }
-            permissionRequest = id;
+            if (allowed()) { startCapture(request); return; }
+            permissionRequest=request;
             try {
                 activity.requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MIC_PERMISSION);
             } catch (RuntimeException e) {
-                permissionRequest = 0;
-                event(id, "denied");
+                permissionRequest=null;
+                event(request.id, "denied");
             }
         });
     }
 
     void permissionResult(boolean granted) {
-        if (permissionRequest == 0) return;
-        int id = permissionRequest;
+        if (permissionRequest==null) return;
         if (!granted || !allowed()) {
-            permissionRequest = 0;
-            event(id, "denied");
-        } else if (foreground) startCapture(id);
-        // If the system dialog paused this Activity, onResume will start capture.
+            event(permissionRequest.id,"denied");
+            permissionRequest=null;
+        } else if (foreground) startCapture(permissionRequest);
     }
 
     @JavascriptInterface public void settings() {
@@ -267,123 +278,219 @@ public final class NativeAudio {
         });
     }
 
-    private void startCapture(int id) {
-        permissionRequest = 0;
-        if (manager.isMicrophoneMute()) { event(id, "muted"); return; }
-        Capture call = new Capture(id, permissionSlot, permissionDelay);
-        capture = call;
-        microphone.execute(() -> captureAudio(call));
-    }
-
-    private static final class Capture {
-        final int id, slot, delay;
-        volatile boolean stop;
-        Capture(int id,int slot,int delay) { this.id = id; this.slot = slot; this.delay=delay; }
+    private void startCapture(CaptureSession.Request request) {
+        permissionRequest=null;
+        if(manager.isMicrophoneMute()) { event(request.id,"muted");return; }
+        if(capture!=null && capture.add(request))return;
+        if(capture!=null && !capture.closed()) { event(request.id,"busy");return; }
+        CaptureSession call=new CaptureSession(epoch);
+        call.add(request);
+        capture=call;
+        microphone.execute(()->captureAudio(call));
     }
 
     private static final class Clip {
         final short[] pcm;
         final int count, rate;
-        Clip(short[] pcm, int count, int rate) {
-            this.pcm = pcm;
-            this.count = count;
-            this.rate = rate;
+        final float gain;
+        Clip(short[] pcm,int count,int rate) {
+            this.pcm=pcm;
+            this.count=count;
+            this.rate=rate;
+            gain=PlaybackLevel.gain(pcm,count,rate);
         }
         int duration() { return (int) (1000L * count / rate); }
+        short replay(int index) { return PlaybackLevel.scale(pcm[index],gain); }
     }
 
-    private AudioRecord openMic() {
-        // Permission may have changed while waiting for the previous read to stop.
-        if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            throw new SecurityException("Microphone permission no longer granted");
+    private static final class Take {
+        final short[] data;
+        final int rate;
+        int count, peak;
+        Take(int rate) {
+            this.rate=rate;
+            data=new short[rate*MAX_SECONDS];
         }
-        for (int source : new int[]{MediaRecorder.AudioSource.MIC, MediaRecorder.AudioSource.VOICE_RECOGNITION}) {
-            for (int rate : new int[]{16000, 44100, 48000}) {
-                int min = AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, PCM);
-                if (min <= 0) continue;
-                AudioRecord mic = null;
-                try {
-                    mic = new AudioRecord(source, rate, AudioFormat.CHANNEL_IN_MONO, PCM, Math.max(2 * min, rate / 4));
-                    if (mic.getState() == AudioRecord.STATE_INITIALIZED) {
-                        mic.startRecording();
-                        if (mic.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) return mic;
-                    }
-                } catch (SecurityException denied) {
-                    if (mic != null) mic.release();
-                    throw denied;
-                } catch (IllegalStateException | IllegalArgumentException | UnsupportedOperationException ignored) { }
-                if (mic != null) mic.release();
-            }
+        void append(short[] block,int n) {
+            n=Math.min(n,data.length-count);
+            for (int i=0; i<n; i++) peak=Math.max(peak,Math.abs((int)block[i]));
+            System.arraycopy(block,0,data,count,n);
+            count+=n;
+        }
+        boolean full() { return count==data.length; }
+    }
+
+    private AudioRecord openMic(MicrophoneRoute route) {
+        if(!allowed()) throw new SecurityException();
+        int[] sources=route.duplex()
+            ? new int[]{MediaRecorder.AudioSource.VOICE_COMMUNICATION,MediaRecorder.AudioSource.MIC}
+            : new int[]{MediaRecorder.AudioSource.MIC,MediaRecorder.AudioSource.VOICE_RECOGNITION};
+        int[] rates=route.duplex()?new int[]{16000,8000}:new int[]{16000,44100,48000};
+        for(int source:sources) for(int rate:rates) {
+            int min=AudioRecord.getMinBufferSize(rate,AudioFormat.CHANNEL_IN_MONO,PCM);
+            if(min<=0)continue;
+            AudioRecord mic=null;
+            try {
+                mic=new AudioRecord(source,rate,AudioFormat.CHANNEL_IN_MONO,PCM,Math.max(2*min,rate/4));
+                if(mic.getState()==AudioRecord.STATE_INITIALIZED) {
+                    if(route.input()!=null) mic.setPreferredDevice(route.input());
+                    mic.startRecording();
+                    if(mic.getRecordingState()==AudioRecord.RECORDSTATE_RECORDING)return mic;
+                }
+            } catch(SecurityException denied) {
+                if(mic!=null)mic.release();
+                throw denied;
+            } catch(IllegalStateException | IllegalArgumentException | UnsupportedOperationException ignored) {}
+            if(mic!=null)mic.release();
         }
         return null;
     }
 
-    private void captureAudio(Capture call) {
-        AudioRecord mic = null;
+    private static void releaseMic(AudioRecord mic) {
+        if(mic==null)return;
+        try { mic.stop(); } catch(IllegalStateException ignored) {}
+        mic.release();
+    }
+
+    private static int inputType(AudioRecord mic) {
+        AudioDeviceInfo actual=mic.getRoutedDevice();
+        return actual==null?0:actual.getType();
+    }
+
+    private void notifyInput(int id,int type) {
+        String label=MicrophoneRoute.label(type);
+        activity.runOnUiThread(()->{
+            if(!closed && !activity.isDestroyed()) {
+                browser.evaluateJavascript("window.manmanInput?.("+id+",'"+label+"')",null);
+            }
+        });
+    }
+
+    private void finishRecording(CaptureSession call,CaptureSession.Request request,Take take) {
+        call.finish(request);
+        // Compute level and trim away unused space off the real-time microphone thread.
+        processing.execute(()->{
+            String problem=take==null || take.count<take.rate/8?"short":take.peak==0?"silent":null;
+            Clip clip=problem!=null?null:new Clip(take.count<take.data.length/2?
+                Arrays.copyOf(take.data,take.count):take.data,take.count,take.rate);
+            activity.runOnUiThread(()->{
+                if(call.epoch!=epoch || closed)return;
+                if(clip==null) { event(request.id,problem);return; }
+                clips.put(request.slot,clip);
+                event(request.id,"ready",clip.duration());
+            });
+        });
+    }
+
+    private void report(CaptureSession.Request req,String state) {
+        if(req!=null)activity.runOnUiThread(()->event(req.id,state));
+    }
+
+    private void captureAudio(CaptureSession call) {
+        AudioRecord mic=null;
         HeadphoneMonitor monitor=null;
-        Clip result = null;
-        String status = "busy";
+        MicrophoneRoute route=new MicrophoneRoute(activity,manager);
+        String failure="busy";
+        Take take=null;
         try {
-            if (call.stop) return;
-            mic = openMic();
-            if (mic == null) return;
-            int rate = mic.getSampleRate();
-            if(call.delay>=0){
-                try { monitor=new HeadphoneMonitor(manager,rate,call.delay); }
-                catch(RuntimeException e){status="headphones";return;}
-            }
-            short[] data = new short[rate * MAX_SECONDS];
-            int count = 0, peak = 0;
-            activity.runOnUiThread(() -> {
-                if (capture == call && !call.stop) event(call.id, "recording");
-            });
-            long start = SystemClock.elapsedRealtime(), lastRead = start;
-            while (!call.stop && count < data.length && SystemClock.elapsedRealtime()-start < MAX_SECONDS*1000L) {
-                int n = mic.read(data, count, Math.min(rate/(monitor==null?20:100), data.length-count), AudioRecord.READ_NON_BLOCKING);
-                if (n < 0 || SystemClock.elapsedRealtime() - lastRead > 3000) {
-                    status = "interrupted";
-                    return;
+            if(!call.active())return;
+            route.prepare(call);
+            if(!call.active())return;
+            mic=openMic(route);
+            if(route.duplex()) {
+                // The preference may be rejected or the route may still be changing.
+                long until=SystemClock.elapsedRealtime()+900;
+                while(mic!=null && call.active() && !MicrophoneRoute.bluetooth(inputType(mic))
+                        && SystemClock.elapsedRealtime()<until)SystemClock.sleep(20);
+                if(mic==null || !MicrophoneRoute.bluetooth(inputType(mic))) {
+                    releaseMic(mic);
+                    mic=null;
+                    route.close();
+                    if(!call.active())return;
+                    mic=openMic(route);
                 }
-                if (n == 0) { SystemClock.sleep(10); continue; }
-                lastRead = SystemClock.elapsedRealtime();
-                for (int i = count; i < count+n; i++) peak = Math.max(peak, Math.abs((int)data[i]));
-                if(monitor!=null && !call.stop){
-                    try { monitor.write(data,count,n); }
-                    catch(RuntimeException e){status="headphones";return;}
-                }
-                count += n;
             }
-            if (count < rate/8) { status = "short"; return; }
-            result = new Clip(count < data.length / 2 ? Arrays.copyOf(data, count) : data, count, rate);
-            status = peak == 0 ? "silent" : "ready";
-        } catch (SecurityException e) {
-            status = "denied";
-        } catch (RuntimeException e) {
-            status = "interrupted";
+            if(mic==null)return;
+            failure="interrupted";
+            int rate=mic.getSampleRate();
+            short[] block=new short[rate/100];
+            int input=inputType(mic);
+            long lastRead=SystemClock.elapsedRealtime(), nextCheck=lastRead+200;
+            CaptureSession.Request listening=null;
+            while(!call.retireIfEmpty()) {
+                CaptureSession.Request rec=call.recording, ear=call.monitor;
+                if(rec!=null && (rec.stopping || (take!=null && take.full()))) {
+                    finishRecording(call,rec,take);
+                    take=null;
+                    continue;
+                }
+                if(ear!=listening) {
+                    if(monitor!=null){monitor.close();monitor=null;}
+                    listening=ear;
+                    if(ear!=null) {
+                        try {
+                            monitor=new HeadphoneMonitor(manager,rate,ear.delay,route.duplex());
+                            report(ear,"listening");
+                            notifyInput(ear.id,input);
+                        } catch(RuntimeException e) {
+                            call.finish(ear);
+                            report(ear,"headphones");
+                            continue;
+                        }
+                    }
+                }
+                if(rec!=null && take==null) {
+                    take=new Take(rate);
+                    report(rec,"recording");
+                    notifyInput(rec.id,input);
+                }
+                int n=mic.read(block,0,block.length,AudioRecord.READ_NON_BLOCKING);
+                long now=SystemClock.elapsedRealtime();
+                if(n<0 || now-lastRead>3000)return;
+                if(n==0) { SystemClock.sleep(3);continue; }
+                lastRead=now;
+                if(now>=nextCheck) {
+                    int actual=inputType(mic);
+                    if(actual!=input) {
+                        input=actual;
+                        if(rec!=null)notifyInput(rec.id,input);
+                        if(ear!=null)notifyInput(ear.id,input);
+                    }
+                    nextCheck=now+350;
+                }
+                if(take!=null)take.append(block,n);
+                if(monitor!=null && ear==call.monitor) {
+                    try { monitor.write(block,n,ear.delay); }
+                    catch(RuntimeException e) {
+                        monitor.close();
+                        monitor=null;
+                        call.finish(ear);
+                        report(ear,"headphones");
+                    }
+                }
+            }
+        } catch(SecurityException e) {
+            failure="denied";
+        } catch(RuntimeException e) {
+            failure="interrupted";
         } finally {
+            call.close();
             if(monitor!=null)monitor.close();
-            if (mic != null) {
-                try { mic.stop(); } catch (IllegalStateException ignored) { }
-                mic.release();
-            }
-            final String state = status;
-            final Clip fresh = result;
-            activity.runOnUiThread(() -> {
-                if (capture != call) return;
-                capture = null;
-                if (fresh != null && !state.equals("silent")) clips.put(call.slot,fresh);
-                event(call.id, state, fresh == null ? 0 : fresh.duration());
-            });
+            releaseMic(mic);
+            route.close();
+            report(call.monitor,failure);
+            report(call.recording,failure);
         }
     }
 
     @JavascriptInterface public void stop(int id) {
         activity.runOnUiThread(() -> {
-            if (id == analysis) analysis = 0;
-            if (id == permissionRequest) permissionRequest = 0;
-            if (capture != null && capture.id == id) capture.stop = true;
+            if(id==analysis)analysis=0;
+            if(permissionRequest!=null && id==permissionRequest.id)permissionRequest=null;
+            if(capture!=null)capture.stop(id);
         });
     }
+
 
     @JavascriptInterface public void forget(int slot) {
         activity.runOnUiThread(() -> {
@@ -397,8 +504,9 @@ public final class NativeAudio {
 
     private void discard() {
         stopOutput();
-        permissionRequest = 0;
-        if (capture != null) capture.stop = true;
+        permissionRequest=null;
+        epoch++;
+        if(capture!=null)capture.close();
         capture = null;
         analysis = 0;
         clips.clear();
@@ -406,18 +514,22 @@ public final class NativeAudio {
 
     void resume() {
         foreground = true;
-        if (permissionRequest != 0 && allowed()) startCapture(permissionRequest);
+        if (permissionRequest!=null && allowed()) startCapture(permissionRequest);
     }
 
     void pause() {
         foreground = false;
         stopOutput();
-        if (capture != null) capture.stop = true;
+        if (capture!=null) {
+            CaptureSession.Request ear=capture.monitor, rec=capture.recording;
+            if(ear!=null) { capture.stop(ear.id);event(ear.id,"cancelled"); }
+            if(rec!=null)capture.stop(rec.id);
+        }
     }
 
     void background() {
-        if (permissionRequest != 0) event(permissionRequest, "cancelled");
-        permissionRequest = 0;
+        if(permissionRequest!=null) event(permissionRequest.id,"cancelled");
+        permissionRequest=null;
     }
 
     void close() {
@@ -426,6 +538,6 @@ public final class NativeAudio {
         microphone.shutdown();
         transcription.execute(() -> { if (recognizer != null) recognizer.release(); });
         transcription.shutdown();
-        speaker.shutdown();
+        processing.shutdown();
     }
 }

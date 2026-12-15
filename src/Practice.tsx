@@ -1,10 +1,10 @@
-import { stages, pathSteps, pathSets, pictures, nextStage, type Stage } from './path'
-import { ExpressionCue, Pace, Picture } from './Stages'
+import { stages, pathSteps, pathSets, pictures, type Stage } from './path'
+import { ExpressionCue, Picture } from './Stages'
 import { saveSample, type Sample } from './Samples'
 import { markPhrases, rhythms } from './phrasing'
 import { Conversation } from './Conversation'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Pause, Play, SlidersHorizontal, ChevronDown, RotateCw, Check, Heart, Timer, MessageCircle, PenLine, Smile, Meh, Frown } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Pause, Play, SlidersHorizontal, ChevronDown, RotateCw, Check, Heart, Timer, MessageCircle, Smile, Meh, Frown } from 'lucide-react'
 import { exercises } from './content'
 import { dailyCount, dayIndex, requestSteps } from './materials'
 import { MaterialPicker } from './MaterialPicker'
@@ -30,23 +30,26 @@ function usePracticeTime(stopped: boolean) {
 }
 
 type Props = {
-  stage?:Stage; id: string; settings: Settings; changeRhythm: (level:number)=>void; next?: string; initialSet: number
-  onExit: () => void; onSave: (entry: Entry, proceed: boolean) => void
+  stage?:Stage; id: string; settings: Settings; changeRhythm: (level:number)=>void; daily: boolean; initialSet: number
+  onExit: () => void; onSave: (entry: Entry) => void
 }
 
-export function Practice({ stage,id, settings, changeRhythm, next, initialSet, onExit, onSave }: Props) {
+export function Practice({ stage,id:initialLesson, settings, changeRhythm, daily, initialSet, onExit, onSave }: Props) {
+  // The daily reading and conversation share one clock, one optional clip and one review.
+  const [readTitle,setReadTitle]=useState('')
+  const [full,setFull]=useState(false)
+  const [readingBusy,setReadingBusy]=useState(false)
+  const id=readTitle?'dialogue':initialLesson
   const ex = exercises[id]
   const [choice, setChoice] = useState(initialSet)
   const [step, setStep] = useState(0)
   const [choosing, setChoosing] = useState(false)
   const path=stage===undefined?null:stages[stage]
-  const follow=stage!==undefined ? stages[nextStage(stage)].title : next ? exercises[next].name : ''
-  const title=path?.title??ex.name
+  const title=daily&&readTitle?'语音对话':path?.title??ex.name
   const sets=pathSets(stage,id)
   const material=sets[choice]
   const opening=stage===0, express=stage===1, life=stage===4
   const [options,setOptions]=useState(false)
-  const [delay,setDelay]=useState(-1)
   const [details,setDetails]=useState(false)
   const [length,setLength]=useState<number>()
   const [expression,setExpression]=useState('')
@@ -63,13 +66,9 @@ export function Practice({ stage,id, settings, changeRhythm, next, initialSet, o
   const [exiting, setExiting] = useState(false)
   const [feeling, setFeeling] = useState('')
   const [note, setNote] = useState('')
-  const [ownText, setOwnText] = useState('')
-  const [custom, setCustom] = useState(false)
-  const [writing, setWriting] = useState(false)
-  const [draft, setDraft] = useState('')
   const paused = phase === 'paused'
   const review = phase === 'review'
-  const stopped = phase !== 'active' || exiting || writing || choosing
+  const stopped = phase !== 'active' || exiting || choosing
   const seconds = usePracticeTime(stopped || (life&&step===1))
   const current = steps[step]
   const dialogue = id==='dialogue'
@@ -78,8 +77,9 @@ export function Practice({ stage,id, settings, changeRhythm, next, initialSet, o
   const rhythm = opening ? length??(step===0?4:5) : auto ? step : settings.rhythm!
   const cueLength=opening?rhythm:length??[5,0,1,3][step]
   const setName=express ? (step<2?words[0]:material.title) : material.title
-  const source = custom ? ownText : express ? ['画面里有什么？',words.slice(1).join(' · '),material.prompts[0],material.prompts[1]][step] : material.prompts[step]
-  const prompt = useMemo(()=>reading ? markPhrases(source,rhythm,opening&&!custom) : source,[source,rhythm,reading,opening,custom])
+  const summary=readTitle?readTitle+' · '+setName:setName
+  const source = daily&&reading&&full ? material.prompts[2] : express ? ['画面里有什么？',words.slice(1).join(' · '),material.prompts[0],material.prompts[1]][step] : material.prompts[step]
+  const prompt = useMemo(()=>reading ? markPhrases(source,rhythm,opening) : source,[source,rhythm,reading,opening])
   const isLast = step === steps.length - 1
 
   useEffect(() => {
@@ -93,7 +93,6 @@ export function Practice({ stage,id, settings, changeRhythm, next, initialSet, o
     }
   }, [])
   function move(to: number) {
-    setCustom(false)
     setLength(undefined)
     setOptions(false)
     setStep(to)
@@ -103,7 +102,9 @@ export function Practice({ stage,id, settings, changeRhythm, next, initialSet, o
     setChoosing(false)
     if (index === choice) return
     setChoice(index)
-    selectSample(undefined)
+    setFull(false)
+    setReadingBusy(false)
+    selectSample(prev=>readTitle && prev?.key.startsWith('reading-')?prev:undefined)
     move(express&&step>=2?2:0)
   }
   function bindSample(key:string,label:string) {
@@ -112,7 +113,15 @@ export function Practice({ stage,id, settings, changeRhythm, next, initialSet, o
       setError('')
     }}
   }
-  async function save(proceed: boolean) {
+  function enterDialogue() {
+    setReadTitle(setName)
+    move(0)
+  }
+  function reviewNow() {
+    setPhase('review')
+    window.scrollTo(0,0)
+  }
+  async function save() {
     if(saving)return
     setSaving(true)
     const now = new Date()
@@ -123,9 +132,9 @@ export function Practice({ stage,id, settings, changeRhythm, next, initialSet, o
     }
     onSave({
       id:key,stage,expression,ease,challenge:challenge.trim(),sample:sample?.label,
-      lesson: id, set: setName, date: dayKey(now), at: now.getTime(),
+      lesson:id, daily:daily||undefined, set:summary, date: dayKey(now), at: now.getTime(),
       seconds, feeling, note: note.trim(),
-    }, proceed)
+    })
   }
 
   return <main className="practice">
@@ -147,20 +156,12 @@ export function Practice({ stage,id, settings, changeRhythm, next, initialSet, o
         </button>}
       </div>
       <div className="spread material-details">
-        <span>{path?'阶段 '+(stage!+1)+' / 6 · '+(life?material.scene:express&&step<2?'图说日常':express?material.topic:material.topic):<>{choice === dayIndex(new Date()) && '今日推荐 · '}{material.topic}</>}</span>
+        <span>{daily?(dialogue?'2 / 2':'1 / 2')+' · '+material.topic:path?(life?material.scene:express&&step<2?'图说日常':material.topic):<>{choice === dayIndex(new Date()) && '今日推荐 · '}{material.topic}</>}</span>
         <div className="inline">
-        {(dialogue||window.ManmanAudio?.monitor||express||(reading&&rhythm!==3))&&<button className="text-button" disabled={paused} aria-expanded={options} aria-label="练习选项" onClick={()=>setOptions(!options)}><SlidersHorizontal size={15}/>{options?'收起':delay>=0?'耳返开':'选项'}</button>}
-        <button className="text-button" disabled={paused} onClick={() => changeSet((choice+1)%sets.length)}><RotateCw size={14}/>下一组</button></div>
+        {(dialogue||express||(opening&&reading))&&<button className="text-button" disabled={paused} aria-expanded={options} aria-label="练习选项" onClick={()=>setOptions(!options)}><SlidersHorizontal size={15}/>{options?'收起':'选项'}</button>}
+        <button className="text-button" disabled={paused} onClick={() => changeSet((choice+1)%(daily&&reading?dailyCount:sets.length))}><RotateCw size={14}/>下一组</button></div>
       </div>
-      {options&&!paused&&window.ManmanAudio?.monitor&&<div className="tune">
-        <label className="monitor">录音时耳返
-          <select aria-label="耳返延迟" value={delay} onChange={e=>setDelay(+e.target.value)}>
-            <option value={-1}>关闭</option><option value={0}>实时</option>
-            {[60,120,200,300].map(ms=><option value={ms} key={ms}>延迟 {ms} ms</option>)}
-          </select></label>
-          <p>戴好耳机，先调低音量。下次开始录音时生效，实际延迟因设备而异。</p>
-      </div>}
-      {!dialogue && <div className="stepper" aria-label={'第 ' + (step + 1) + ' 步，共 ' + steps.length + ' 步'}>
+      {!daily && !dialogue && <div className="stepper" aria-label={'第 ' + (step + 1) + ' 步，共 ' + steps.length + ' 步'}>
         {steps.map((s,i) => <span key={s.title} className={i <= step ? 'filled' : ''}/>)}
       </div>}
       {paused ? <div className="pause-card">
@@ -169,35 +170,35 @@ export function Practice({ stage,id, settings, changeRhythm, next, initialSet, o
         <p>练习已暂停，准备好了再继续。</p>
         <button className="primary" onClick={() => setPhase('active')}><Play size={16} fill="currentColor"/>继续练习</button>
       </div> : !dialogue && <>
-        <div className="instruction" aria-live="polite">
+        {!daily&&<div className="instruction" aria-live="polite">
           <h2><span>{step + 1} / {steps.length}</span>{current.title}</h2>
           <p>{reading && !opening && !auto ? (rhythm===3 ? '按自己的习惯停顿，想换成分词提示也可以。' : '斜线是可选的停顿位置。优先保留完整的词，字数可能略有不同。') : current.hint}</p>
           {useRequest && step === 0 && <p className="context-line">你原本想说「{material.prompts[2]}」</p>}
-        </div>
+        </div>}
         {options&&(express||opening)&&!(opening&&step>=2)&&<div className="rhythms">
           <div className="spread"><span>{opening?'每组长度':'可以试着这样分组'}</span>
             {!opening&&<button className="text-button" onClick={()=>setLength(3)}>收起提示</button>}
           </div>
           <div className="rhythm-options">{[4,5,0,1].map(n=><button key={n} aria-pressed={cueLength===n} onClick={()=>setLength(n)}>
-            {({4:'单字',5:opening&&!custom?'双字':'短词',0:'2–3 字',1:'5–6 字'} as Record<number,string>)[n]}
+            {({4:'单字',5:opening?'双字':'短词',0:'2–3 字',1:'5–6 字'} as Record<number,string>)[n]}
           </button>)}</div>
         </div>}
         {reading && !opening && <div className="rhythms">
-          <div className="spread"><span>每组长度</span>
+          {!daily&&<div className="spread"><span>每组长度</span>
             <button className="text-button" aria-pressed={auto} onClick={()=>changeRhythm(-1)}>
               {auto && <Check size={14}/>}跟随步骤
             </button>
-          </div>
-          <div className="rhythm-options">
+          </div>}
+          <div className="rhythm-options" role="group" aria-label="每组长度">
             {rhythms.map((label,i)=><button key={i} aria-pressed={rhythm===i} onClick={()=>changeRhythm(i)}>{label}</button>)}
           </div>
         </div>}
         <div className={'prompt'+(reading?' passage':'')}>
           {express&&cueLength!==3&&<small className="length-note">{cueLength===5?'一两个字也可以':cueLength===4?'先试试一个字':cueLength===0?'两三个字一组':'试试五六个字一组'}</small>}
-          {express&&!custom&&step===0&&<Picture index={picture}/>}
-          {!custom && choice < dailyCount && step === 0 && id === 'contact' && <span className="question-label">先读「{material.prompts[1]}」的第一个字</span>}
-          {(current.question || custom) && <span className="question-label"><MessageCircle size={15}/>
-            {custom ? '我的句子' : useRequest ? '对方说' : '试着回答'}</span>}
+          {express&&step===0&&<Picture index={picture}/>}
+          {choice < dailyCount && step === 0 && id === 'contact' && <span className="question-label">先读「{material.prompts[1]}」的第一个字</span>}
+          {current.question && <span className="question-label"><MessageCircle size={15}/>
+            {useRequest ? '对方说' : '试着回答'}</span>}
           {reading && <span className="reading-count">{source.replace(/[^\p{L}\p{N}]/gu,'').length} 字</span>}
           <div className={'sentence' + (prompt.length > 25 ? ' longer' : '')} aria-live="polite">
             {reading && rhythm!==3 ? prompt.split(/(?<=[，。！？、；\n])|(?<= \/ )/).map((part,i) =>
@@ -205,29 +206,27 @@ export function Practice({ stage,id, settings, changeRhythm, next, initialSet, o
                 <>{part.slice(0,-3)}<span className="slash"> / </span></> : part}</span>
             ) : prompt}
           </div>
-          {express&&step===2&&!custom&&<ExpressionCue question={source} change={()=>changeSet((choice+1+Math.floor(Math.random()*(sets.length-1)))%sets.length)}/>}
-          {options&&reading&&rhythm!==3&&<Pace key={prompt} groups={prompt.split(/ \/ |[，。！？、；\n]/).filter(Boolean)} stopped={stopped}/>}
-          {!life&&<div className="inline">
-            {custom && <button className="text-button" onClick={() => setCustom(false)}>用原句</button>}
-            <button className="text-button" onClick={() => { setDraft(ownText); setWriting(true) }}><PenLine size={14}/>{custom ? '修改' : '换成自己的话'}</button>
-          </div>}
+          {express&&step===2&&<ExpressionCue question={source} change={()=>changeSet((choice+1+Math.floor(Math.random()*(sets.length-1)))%sets.length)}/>}
         </div>
       </>}
-      {dialogue ? <Conversation options={options} delay={delay} key={choice} material={material} guided={stage===2} inactive={stopped} paused={paused}
-          bindSample={bindSample}/> :
-        <AudioTools delay={delay} key={choice} {...bindSample(step+'-'+custom,current.title)} slot={step+(custom ? 4 : 0)} inactive={stopped||(life&&step===1)}/>}
-      <div className="spread practice-bottom">
-        <button className="text-button" onClick={() => {setPhase('review');window.scrollTo(0,0)}}>结束本项</button>
+      {dialogue ? <Conversation options={options} key={choice} material={material} guided={stage===2} inactive={stopped} paused={paused}
+          onReview={daily?reviewNow:undefined} bindSample={bindSample}/> :
+        <AudioTools key={choice} onBusy={daily?setReadingBusy:undefined} {...bindSample('reading-'+step,daily?'朗读 · '+setName:current.title)} slot={step} inactive={stopped||(life&&step===1)}/>}
+      {daily ? reading&&!paused&&<div className="spread practice-bottom">
+        <button className="text-button" aria-expanded={full} onClick={()=>{setFull(!full);window.scrollTo(0,0)}}>{full?'收起全文':'展开全文'}</button>
+        <button className="primary" disabled={readingBusy} onClick={enterDialogue}>进入对话<ArrowRight size={17}/></button>
+      </div> : <div className="spread practice-bottom">
+        <button className="text-button" onClick={reviewNow}>结束本项</button>
         {!paused && !dialogue && <div className="inline">
           {step > 0 && <button className="text-button" onClick={() => move(step-1)}>上一步</button>}
-          <button className="primary" onClick={() => { if (isLast) { setPhase('review'); window.scrollTo(0,0) } else move(step+1) }}>
+          <button className="primary" onClick={() => isLast?reviewNow():move(step+1)}>
             {isLast ? <>完成练习<Check size={17}/></> : <>下一步<ArrowRight size={17}/></>}
           </button>
         </div>}
-      </div>
+      </div>}
     </section>
     {review && <section className="card practice-card reflection" aria-busy={saving}>
-      <div className="inline"><Art index={ex.art}/><div><h1>这次练习，感觉如何？</h1><p>{title} · {setName}{settings.showTimer && ' · ' + duration(seconds)}</p></div></div>
+      <div className="inline"><Art index={ex.art}/><div><h1>这次练习，感觉如何？</h1><p>{daily?summary:title+' · '+setName}{settings.showTimer && ' · ' + duration(seconds)}</p></div></div>
       <div className="feelings">
         {([['比较轻松', Smile], ['还好', Meh], ['有点费力', Frown]] as const).map(([f, Icon]) =>
           <button key={f} aria-pressed={feeling === f} onClick={() => setFeeling(feeling === f ? '' : f)}><Icon size={22}/>{f}</button>)}
@@ -249,24 +248,16 @@ export function Practice({ stage,id, settings, changeRhythm, next, initialSet, o
       <label>写给自己 <span className="small">（感受和笔记均可跳过）</span>
         <textarea maxLength={500} rows={3} value={note} onChange={e => setNote(e.target.value)} placeholder="我说出了什么？下次想试试什么？"/>
       </label>
-      {!path&&<div className="transfer"><Heart size={17}/><p>{ex.transfer}</p></div>}
+      {!daily&&!path&&<div className="transfer"><Heart size={17}/><p>{ex.transfer}</p></div>}
       <div className="actions">
         <button className="text-button" disabled={saving} onClick={() => setPhase('active')}>返回练习</button>
-        {follow && <button className="secondary" disabled={saving} onClick={() => save(false)}>保存并退出</button>}
-        <button className="primary" disabled={saving} onClick={() => save(!!follow)}>{saving?'保存中…':follow ? '保存并继续' : '保存记录'}<Check size={17}/></button>
+        <button className="primary" disabled={saving} onClick={save}>{saving?'保存中…':'保存记录'}<Check size={17}/></button>
       </div>
-      {follow && <p className="small next-name">下一项 · {follow}</p>}
     </section>}
     {!review && <p className="session-caption">按自己的节奏来，停顿、重复都没关系。感觉不适就休息一下。</p>}
-    {choosing && <MaterialPicker lesson={id} active={choice} close={() => setChoosing(false)} choose={(_, index) => changeSet(index)}/>}
-    {writing && <Modal title="换成自己的话" close={() => setWriting(false)}>
-      <p>输入你想练习的内容，仅用于本项练习，不会写入记录。</p>
-      <textarea aria-label="自己的话" maxLength={reading ? 1200 : 120} rows={4} placeholder="比如：你好，我想预约周六的时间。" value={draft} onChange={e => setDraft(e.target.value)}/>
-      <div className="actions"><button className="secondary" onClick={() => setWriting(false)}>取消</button>
-        <button className="primary" disabled={!draft.trim()} onClick={() => { setOwnText(draft.trim()); setWriting(false); setCustom(true) }}>使用这句话</button></div>
-    </Modal>}
-    {exiting && <Modal title="退出本项练习？" close={() => setExiting(false)}>
-      <p>本项尚未保存，退出后会丢弃本项内容和录音。已经保存的记录不受影响。</p>
+    {choosing && <MaterialPicker paired={daily&&reading} lesson={id} active={choice} close={() => setChoosing(false)} choose={(_, index) => changeSet(index)}/>}
+    {exiting && <Modal title="退出练习？" close={() => setExiting(false)}>
+      <p>本次练习尚未保存，退出后会丢弃本次内容和录音。已经保存的记录不受影响。</p>
       <div className="actions"><button className="secondary" onClick={onExit}>放弃并退出</button>
         <button className="primary" onClick={() => setExiting(false)}>返回{review ? '回顾' : '练习'}</button>
       </div>
