@@ -4,11 +4,11 @@ import { dailyCount } from './materials'
 import { pathSets, pathSteps, type Stage } from './path'
 import type { Line } from './followup'
 
-export type ChatDraft = { lines:Line[]; draft:string; editing:boolean; hint:boolean; useAI:boolean }
-export type PracticePhase = 'active'|'paused'|'review'
+export type ChatDraft = { lines:Line[]; draft:string; editing:boolean; useAI:boolean }
+export type PracticePhase = 'active'|'review'
 export type Start = {id:string; index:number; stage?:Stage; daily:boolean}
 export type Progress = Start & {
-  readTitle:string; full:boolean; step:number; phase:PracticePhase; seconds:number
+  readTitle:string; previousScene?:number; full:boolean; step:number; phase:PracticePhase; seconds:number
   options:boolean; length?:number; chat?:ChatDraft; scroll:number
   feeling:string; note:string; details:boolean; expression:string; ease:string; challenge:string
 }
@@ -33,20 +33,24 @@ function valid(p:Progress) {
   if(!Number.isInteger(p.index)||!material||(p.daily&&!p.readTitle&&p.index>=dailyCount))return false
   const steps=p.stage===0?pathSteps.start:p.stage===1?pathSteps.express:p.stage===4?pathSteps.life:exercises[id].steps
   if(!Number.isInteger(p.step)||!steps[p.step] || ((p.daily||id==='dialogue')&&p.step!==0))return false
-  if(!['active','paused','review'].includes(p.phase)||!Number.isSafeInteger(p.seconds)||p.seconds<0||!Number.isFinite(p.scroll))return false
+  if(!['active','review'].includes(p.phase)||!Number.isSafeInteger(p.seconds)||p.seconds<0||!Number.isFinite(p.scroll))return false
   if(![p.readTitle,p.feeling,p.note,p.expression,p.ease,p.challenge].every(v=>typeof v==='string'))return false
   if(![p.options,p.full,p.details].every(v=>typeof v==='boolean'))return false
   if(p.length!==undefined && ![0,1,2,3,4,5].includes(p.length))return false
+  const previous=p.previousScene
+  if(previous!==undefined && (!p.daily || id!=='phrasing' || !Number.isInteger(previous) || !exercises.dialogue.materials[previous]))return false
   const chat=p.chat
-  return !chat || (id==='dialogue' && typeof chat.draft==='string' && Array.isArray(chat.lines)
+  return !chat || ((id==='dialogue'||previous!==undefined) && typeof chat.draft==='string' && Array.isArray(chat.lines)
     && chat.lines.length%2===1 && chat.lines.every((line,i)=>line.mine===(i%2===1)&&typeof line.text==='string')
-    && [chat.editing,chat.hint,chat.useAI].every(v=>typeof v==='boolean'))
+    && [chat.editing,chat.useAI].every(v=>typeof v==='boolean'))
 }
 export function restoreProgress():Progress|undefined {
   try {
     const stored=storage().getItem(key)
     if(!stored)return
     const progress=JSON.parse(stored)
+    // Resume an unfinished practice paused by an older version.
+    if(progress?.phase==='paused')progress.phase='active'
     if(valid(progress))return progress
   } catch { /* Ignore unavailable or damaged drafts without touching history. */ }
   clearProgress()

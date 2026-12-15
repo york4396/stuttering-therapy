@@ -5,11 +5,11 @@ import { markPhrases, rhythms } from './phrasing'
 import { Conversation } from './Conversation'
 import { saveProgress, useBackground, type ChatDraft, type Progress, type PracticePhase } from './progress'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Pause, Play, SlidersHorizontal, ChevronDown, RotateCw, Check, Heart, Timer, MessageCircle, Smile, Meh, Frown } from 'lucide-react'
+import { ArrowLeft, ArrowRight, SlidersHorizontal, ChevronDown, RotateCw, Check, Heart, MessageCircle, Smile, Meh, Frown } from 'lucide-react'
 import { exercises } from './content'
 import { dailyCount, dayIndex, requestSteps } from './materials'
 import { MaterialPicker } from './MaterialPicker'
-import { type Settings, type Entry, elapsed, duration, dayKey } from './data'
+import { type Settings, type Entry, duration, dayKey } from './data'
 import { Art, Modal } from './ui'
 import { AudioTools } from './AudioTools'
 import { PracticeAudio } from './PracticeAudio'
@@ -39,6 +39,7 @@ type Props = {
 export function Practice({ initial,stage,id:initialLesson, settings, changeRhythm, daily, initialSet, onExit, onSave }: Props) {
   // The daily reading and conversation share one clock, one optional clip and one review.
   const [readTitle,setReadTitle]=useState(initial?.readTitle ?? '')
+  const [previousScene,setPreviousScene]=useState(initial?.previousScene)
   const [full,setFull]=useState(initial?.full ?? false)
   const [readingBusy,setReadingBusy]=useState(false)
   const id=readTitle?'dialogue':initialLesson
@@ -69,7 +70,6 @@ export function Practice({ initial,stage,id:initialLesson, settings, changeRhyth
   const [exiting, setExiting] = useState(false)
   const [feeling, setFeeling] = useState(initial?.feeling ?? '')
   const [note, setNote] = useState(initial?.note ?? '')
-  const paused = phase === 'paused'
   const review = phase === 'review'
   const stopped = phase !== 'active' || exiting || choosing
   const background=useBackground()
@@ -90,13 +90,13 @@ export function Practice({ initial,stage,id:initialLesson, settings, changeRhyth
 
   useLayoutEffect(()=>{
     const saveDraft=()=>saveProgress({
-      id:initialLesson,index:choice,stage,daily,readTitle,step,full,options,length,phase,seconds,chat,
+      id:initialLesson,index:choice,stage,daily,readTitle,previousScene,step,full,options,length,phase,seconds,chat,
       scroll:window.scrollY,feeling,note,details,expression,ease,challenge,
     })
     saveDraft()
     window.addEventListener('pagehide',saveDraft)
     return ()=>window.removeEventListener('pagehide',saveDraft)
-  },[initialLesson,choice,stage,daily,readTitle,step,full,options,length,phase,seconds,chat,
+  },[initialLesson,choice,stage,daily,readTitle,previousScene,step,full,options,length,phase,seconds,chat,
     feeling,note,details,expression,ease,challenge,background])
   function move(to: number) {
     setLength(undefined)
@@ -109,7 +109,8 @@ export function Practice({ initial,stage,id:initialLesson, settings, changeRhyth
     if (index === choice) return
     setChoice(index)
     setChat(undefined)
-    setFull(false)
+    setPreviousScene(undefined)
+    if(!dialogue)setFull(false)
     setReadingBusy(false)
     selectSample(prev=>readTitle && prev?.key.startsWith('reading-')?prev:undefined)
     move(express&&step>=2?2:0)
@@ -120,6 +121,8 @@ export function Practice({ initial,stage,id:initialLesson, settings, changeRhyth
     if(next!==rhythm) {
       // Preserve the current step and expanded view when swapping passages.
       setChoice(nextChoice)
+      setChat(undefined)
+      setPreviousScene(undefined)
       window.scrollTo(0,0)
     }
     if(level===-1 || next!==rhythm) changeRhythm(level)
@@ -132,6 +135,16 @@ export function Practice({ initial,stage,id:initialLesson, settings, changeRhyth
   }
   function enterDialogue() {
     setReadTitle(setName)
+    setChoice(previousScene ?? choice)
+    setPreviousScene(undefined)
+    move(0)
+  }
+  function returnToReading() {
+    // The conversation picker may have moved away from the paired scene.
+    const index=exercises.phrasing.materials.findIndex(m=>m.title===readTitle)
+    setPreviousScene(choice)
+    setChoice(index>=0 && index<dailyCount ? index : dayIndex(new Date()))
+    setReadTitle('')
     move(0)
   }
   function reviewNow() {
@@ -156,38 +169,28 @@ export function Practice({ initial,stage,id:initialLesson, settings, changeRhyth
 
   return <PracticeAudio background={background} active={phase==='active'&&!exiting&&!(life&&step===1)}>
   <main className="practice">
-    <div className="spread session-top">
+    <div className="session-top">
       <button className="text-button" disabled={saving} onClick={() => setExiting(true)}><ArrowLeft size={19}/>退出练习</button>
-      {!review && <div className="inline">
-        {settings.showTimer && <span className="timer"><Timer size={17}/>{elapsed(seconds)}</span>}
-        <button className="text-button" onClick={() => setPhase(paused ? 'active' : 'paused')}>{paused ?
-          <><Play size={16}/>继续</> : <><Pause size={16}/>暂停</>}</button>
-      </div>}
     </div>
     <section className="card practice-card" hidden={review}>
       <div className="spread practice-title">
         <div className="inline"><Art index={ex.art}/><h1>{title}</h1></div>
-        {opening||life||(express&&step<2) ? <select className="choose-material" aria-label="选择练习素材" disabled={paused} value={express?picture:choice} onChange={e=>changeSet(+e.target.value)}>
+        {opening||life||(express&&step<2) ? <select className="choose-material" aria-label="选择练习素材" value={express?picture:choice} onChange={e=>changeSet(+e.target.value)}>
           {(express?pictures.map(p=>p[0]):sets.map(m=>m.title)).map((title,i)=><option key={i} value={i}>{title}</option>)}
-        </select>:<button className="choose-material" aria-label="选择练习素材" disabled={paused||readingBusy} onClick={() => setChoosing(true)}>
+        </select>:<button className="choose-material" aria-label="选择练习素材" disabled={readingBusy} onClick={() => setChoosing(true)}>
           <span>{setName}</span><ChevronDown size={16}/>
         </button>}
       </div>
       <div className="spread material-details">
-        <span>{daily?(dialogue?'2 / 2':'1 / 2')+' · '+material.topic:path?(life?material.scene:express&&step<2?'图说日常':material.topic):<>{choice === dayIndex(new Date()) && '今日推荐 · '}{material.topic}</>}</span>
+        <span>{daily?material.topic:path?(life?material.scene:express&&step<2?'图说日常':material.topic):<>{choice === dayIndex(new Date()) && '今日推荐 · '}{material.topic}</>}</span>
         <div className="inline">
-        {(express||(opening&&reading))&&<button className="text-button" disabled={paused} aria-expanded={options} aria-label="练习选项" onClick={()=>setOptions(!options)}><SlidersHorizontal size={15}/>{options?'收起':'选项'}</button>}
-        <button className="text-button" disabled={paused||readingBusy} onClick={() => changeSet(nextChoice)}><RotateCw size={14}/>下一组</button></div>
+        {(express||(opening&&reading))&&<button className="text-button" aria-expanded={options} aria-label="练习选项" onClick={()=>setOptions(!options)}><SlidersHorizontal size={15}/>{options?'收起':'选项'}</button>}
+        <button className="text-button" disabled={readingBusy} onClick={() => changeSet(nextChoice)}><RotateCw size={14}/>下一组</button></div>
       </div>
       {!daily && !dialogue && <div className="stepper" aria-label={'第 ' + (step + 1) + ' 步，共 ' + steps.length + ' 步'}>
         {steps.map((s,i) => <span key={s.title} className={i <= step ? 'filled' : ''}/>)}
       </div>}
-      {paused ? <div className="pause-card">
-        <Art index={5}/>
-        <h2>先休息一下</h2>
-        <p>练习已暂停，准备好了再继续。</p>
-        <button className="primary" onClick={() => setPhase('active')}><Play size={16} fill="currentColor"/>继续练习</button>
-      </div> : !dialogue && <>
+      {!dialogue && <>
         {!daily&&<div className="instruction" aria-live="polite">
           <h2><span>{step + 1} / {steps.length}</span>{current.title}</h2>
           <p>{reading && !opening && !auto ? (rhythm===3 ? '按自己的习惯停顿，想换成分词提示也可以。' : '斜线是可选的停顿位置。优先保留完整的词，字数可能略有不同。') : current.hint}</p>
@@ -227,15 +230,15 @@ export function Practice({ initial,stage,id:initialLesson, settings, changeRhyth
           {express&&step===2&&<ExpressionCue question={source} change={()=>changeSet((choice+1+Math.floor(Math.random()*(sets.length-1)))%sets.length)}/>}
         </div>
       </>}
-      {dialogue ? <Conversation initial={chat} onProgress={setChat} key={choice} material={material} inactive={stopped} paused={paused}
-          onReview={daily?reviewNow:undefined} bindSample={bindSample}/> :
+      {dialogue ? <Conversation initial={chat} onProgress={setChat} key={choice} material={material} inactive={stopped}
+          onReading={daily?returnToReading:undefined} onReview={daily?reviewNow:undefined} bindSample={bindSample}/> :
         <AudioTools key={choice} onBusy={reading&&!opening?setReadingBusy:undefined} {...bindSample('reading-'+choice+'-'+step,reading&&!opening?'朗读 · '+setName:current.title)} slot={step} inactive={stopped||(life&&step===1)}/>}
-      {daily ? reading&&!paused&&<div className="spread practice-bottom">
+      {daily ? reading&&<div className="spread practice-bottom">
         <button className="text-button" aria-expanded={full} onClick={()=>{setFull(!full);window.scrollTo(0,0)}}>{full?'收起全文':'展开全文'}</button>
         <button className="primary" disabled={readingBusy} onClick={enterDialogue}>进入对话<ArrowRight size={17}/></button>
       </div> : <div className="spread practice-bottom">
         <button className="text-button" onClick={reviewNow}>结束本项</button>
-        {!paused && !dialogue && <div className="inline">
+        {!dialogue && <div className="inline">
           {step > 0 && <button className="text-button" onClick={() => move(step-1)}>上一步</button>}
           <button className="primary" onClick={() => isLast?reviewNow():move(step+1)}>
             {isLast ? <>完成练习<Check size={17}/></> : <>下一步<ArrowRight size={17}/></>}

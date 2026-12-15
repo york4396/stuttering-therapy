@@ -60,7 +60,11 @@ function App() {
     window.manmanBack = () => {
       const modal = document.querySelector('dialog[open]')
       if (modal) modal.dispatchEvent(new Event('cancel', { cancelable: true }))
-      else if (active) document.querySelector<HTMLButtonElement>('.session-top > button')?.click()
+      else if (active) {
+        const back=document.querySelector<HTMLButtonElement>('.practice-card:not([hidden]) .back-to-reading:not(:disabled)')
+        const target=back ?? document.querySelector<HTMLButtonElement>('.session-top > button')
+        target?.click()
+      }
       else if (page !== 'home') navigate('home')
       else return false
       return true

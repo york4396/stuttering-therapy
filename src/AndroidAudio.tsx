@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Headphones, LoaderCircle, Mic, Play, Send, Square, Trash2, RotateCcw } from 'lucide-react'
 import { nativeSample, PickSample, type ChooseSample } from './Samples'
 import { elapsed } from './data'
+import { punctuateSpeech } from './punctuation'
 import { delays, nextAudioId, usePracticeAudio } from './PracticeAudio'
 
 type Mode = 'idle' | 'transcribing' | 'requesting' | 'recording' | 'finishing' | 'playing'
@@ -77,7 +78,7 @@ export function AndroidAudio({ audio, slot, inactive, waiting, onText, onBusy, o
         token.current = 0
         change('idle')
         if (active.current.inactive || capturedSlot.current!==active.current.slot)return
-        if(text.trim())active.current.onText?.(text)
+        if(text.trim())active.current.onText?.(punctuateSpeech(text))
         else setError('noText')
       },
       event(id,status,duration) {

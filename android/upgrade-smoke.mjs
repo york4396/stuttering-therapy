@@ -64,7 +64,7 @@ try {
     }
     if(await page.getByRole('button',{name:'进入对话',exact:true}).count()){
       await click('进入对话')
-      await click('回顾练习')
+      await click(/^(回顾练习|完成练习)$/)
     }else await click('结束本项')
     await page.locator('textarea:visible').fill(note)
     // Only the final remaining item has no next exercise.
@@ -73,18 +73,33 @@ try {
   }
   await page.goto(origin)
   await click('设置')
-  await page.getByRole('switch',{name:'显示练习计时'}).click()
+  if(old.code<11)await page.getByRole('switch',{name:'显示练习计时'}).click()
   await page.locator('select').selectOption(old.code<=6 ? '0.75' : old.code<=9 ? '1' : '2')
   await click('完成')
   await practice('升级前的笔记',old.code>=8)
   const prior = await records()
   const settings = await prefs()
   assert.equal(prior.length, 1)
-  assert.equal(settings.showTimer, false)
+  if(old.code<11)assert.equal(settings.showTimer, false)
   if (old.code<=6) assert.equal(settings.speed, 0.75)
   else assert.equal(settings.rhythm,old.code<=9?1:2)
+  const pausedUpgrade=old.code===10 && next.code>=11
+  if(pausedUpgrade) {
+    await click('再练一次')
+    await click('进入对话')
+    await click('给点思路')
+    await click('暂停')
+    await page.locator('.pause-card').waitFor()
+  }
   html = next.html
   await page.reload()
+  if(pausedUpgrade) {
+    await page.getByRole('button',{name:'返回朗读'}).waitFor()
+    assert.equal(await page.getByRole('button',{name:/给点思路|收起思路|暂停|继续练习/}).count(),0)
+    await click('退出练习')
+    await click('放弃并退出')
+    console.log('旧版暂停中的语音对话可以继续。')
+  }
   assert.equal(await page.getByText('轻柔起音',{exact:true}).count(),0)
   if(next.code>=10 && old.code>=7) {
     await click('设置')

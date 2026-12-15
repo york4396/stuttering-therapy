@@ -1,4 +1,5 @@
 import { markPhrases } from '../src/phrasing'
+import { punctuateSpeech } from '../src/punctuation'
 import { test, expect, type Page } from '@playwright/test'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -26,14 +27,21 @@ test('one daily reading and conversation, one reflection, history, export and de
   await home(page)
   await go(page,'开始练习')
   await expect(page.locator('h1')).toHaveText('分句朗读')
-  await go(page,'暂停')
-  await expect(page.locator('.pause-card')).toBeVisible()
-  await go(page,'继续练习')
+  await expect(page.locator('.session-top')).toHaveText('退出练习')
+  await expect(page.locator('.material-details')).not.toContainText(/\d\s*\/\s*\d/)
+  const title=await page.locator('.choose-material').innerText()
+  await go(page,'下一组')
+  await expect(page.locator('.choose-material')).not.toHaveText(title)
+  await expect(page.locator('.material-details')).not.toContainText(/\d\s*\/\s*\d/)
   await go(page,'自然读')
   await expect(btn(page,'换成自己的话')).toHaveCount(0)
   await expect(page.locator('.sentence')).not.toBeEmpty()
   await go(page,'进入对话')
   await expect(page.locator('h1')).toHaveText('语音对话')
+  await expect(page.locator('.session-top')).toHaveText('退出练习')
+  await expect(page.locator('.material-details')).not.toContainText(/\d\s*\/\s*\d/)
+  await expect(btn(page,'给点思路')).toHaveCount(0)
+  await expect(btn(page,'回顾练习')).toHaveCount(0)
   await expect(page.locator('.reflection')).toHaveCount(0)
   await go(page,'选择练习素材')
   await page.getByLabel('搜索素材').fill('电话预约')
@@ -44,7 +52,7 @@ test('one daily reading and conversation, one reflection, history, export and de
   await page.getByLabel('我的回答').fill('想约周日')
   await go(page,'继续聊')
   await expect(page.locator('.mine')).toHaveText('想约周日')
-  await go(page,'回顾练习')
+  await go(page,'完成练习')
   await go(page,'比较轻松')
   await page.locator('.reflection textarea').fill('说出了想说的话')
   await go(page,'保存记录')
@@ -78,7 +86,10 @@ test('old plan does not create a second path and personal settings survive',asyn
   await expect(btn(page,'调整计划')).toHaveCount(0)
   await expect(btn(page,'选择阶段')).toHaveCount(0)
   await go(page,'设置')
-  await page.getByRole('switch').click()
+  await expect(page.getByRole('switch',{name:'显示练习计时'})).toHaveCount(0)
+  await expect(page.getByLabel('每组长度')).toHaveValue('2')
+  await page.getByLabel('每组长度').selectOption('0')
+  await page.getByLabel('每组长度').selectOption('2')
   await go(page,'完成')
   await page.reload()
   await go(page,'开始练习')
@@ -140,9 +151,8 @@ test('record and play an actual synthetic audio clip, stop track, delete, leave'
   await expect(page.locator('audio')).toHaveCount(0)
   await go(page,'录音回听')
   await expect(page.locator('.recording')).toBeVisible()
-  await go(page,'暂停')
-  await expect.poll(active).toBe(false)
   await go(page,'退出练习')
+  await expect.poll(active).toBe(false)
   await go(page,'放弃并退出')
   await go(page,'今日练习')
   await go(page,'开始练习')
@@ -170,7 +180,7 @@ test('portable file loads offline in Chrome and retains records', async({page, c
   expect(await page.locator('.hero').evaluate(el=>getComputedStyle(el).backgroundImage.startsWith('url("data:image/png'))).toBe(true)
   await go(page,'开始练习')
   await go(page,'进入对话')
-  await go(page,'回顾练习')
+  await go(page,'完成练习')
   await go(page,'保存记录')
   await page.reload()
   await expect(btn(page,'再练一次')).toBeVisible()
@@ -206,20 +216,18 @@ test('mobile library, guide, all materials and exit flow',async({page})=>{
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width)
   }
 })
-test('pause excludes elapsed time, local midnight resets plan but keeps history', async({page})=>{
+test('background time is excluded from history, local midnight resets plan but keeps history', async({page})=>{
   await page.clock.install({ time: new Date('2026-12-13T23:58:00+08:00') })
   await home(page)
   await page.clock.pauseAt(new Date('2026-12-13T23:59:00+08:00'))
   await go(page,'开始练习')
   await page.clock.runFor(5000)
-  await go(page,'暂停')
-  const before=await page.locator('.timer').textContent()
+  await page.evaluate(()=>window.dispatchEvent(new Event('pagehide')))
   await page.clock.runFor(20000)
-  expect(await page.locator('.timer').textContent()).toBe(before)
-  await go(page,'继续练习')
+  await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')))
   await page.clock.runFor(5000)
   await go(page,'进入对话')
-  await go(page,'回顾练习')
+  await go(page,'完成练习')
   await page.clock.runFor(1000)
   await go(page,'保存记录')
   await expect(btn(page,'再练一次')).toBeVisible()
@@ -238,7 +246,7 @@ test('blocked storage warns and still allows immediate export',async ({page})=>{
   await expect(page.getByRole('alert')).toContainText('记录可能无法保留')
   await go(page,'开始练习')
   await go(page,'进入对话')
-  await go(page,'回顾练习')
+  await go(page,'完成练习')
   await go(page,'保存记录')
   await go(page,'查看记录')
   await expect(page.locator('.entry')).toHaveCount(1)
@@ -437,10 +445,10 @@ test('local conversation sends on one tap and drops stale replies after changing
   expect(await page.evaluate(()=>Reflect.has(window,'replyRequest'))).toBe(false)
   await go(page,'发送')
   await expect(page.getByLabel('我的回答')).toHaveCount(0)
-  await expect(page.locator('.mine')).toHaveText('我想加个鸡蛋')
+  await expect(page.locator('.mine')).toHaveText('我想加个鸡蛋。')
   const request=()=>page.evaluate(()=>Reflect.get(window,'replyRequest'))
   const first=await request()
-  expect(first.answer).toBe('我想加个鸡蛋')
+  expect(first.answer).toBe('我想加个鸡蛋。')
   await page.evaluate(id=>window.manmanChatEvent?.(id,'reply','两个鸡蛋，要葱吗？'),first.token)
   await expect(page.locator('.theirs').last()).toHaveText('两个鸡蛋，要葱吗？')
   await expect(btn(page,'语音回答')).toBeVisible()
@@ -450,9 +458,36 @@ test('local conversation sends on one tap and drops stale replies after changing
   await go(page,'发送')
   const second=await request()
   expect(second.history).toContain('两个鸡蛋，要葱吗？')
+  expect(second.answer).toBe('不要葱。')
   await go(page,'下一组')
   await page.evaluate(id=>window.manmanChatEvent?.(id,'reply','过期回复'),second.token)
   await expect(page.locator('.chat-log')).not.toContainText('过期回复')
   await expect(page.getByLabel('我的回答')).toHaveCount(0)
   await expect(page.locator('.mine')).toHaveCount(0)
+})
+
+test('offline speech punctuation adds light Chinese phrasing without changing the words',()=>{
+  for(const [raw,expected] of [
+    ['你好我想要一套煎饼','你好，我想要一套煎饼。'],
+    ['我想咨询一下明天下午三点还有号吗','我想咨询一下，明天下午三点还有号吗？'],
+    ['可以帮我查一下订单吗','可以帮我查一下订单吗？'],
+    ['我想预约九点的门诊','我想预约九点的门诊。'],
+    ['请问去南站怎么走','请问，去南站怎么走？'],
+    ['你好请问今天营业吗','你好，请问今天营业吗？'],
+    ['你好'+'我'.repeat(297),'你好'+'我'.repeat(297)],
+    ['我先坐地铁然后再换公交','我先坐地铁，然后再换公交。'],
+    ['我我想去南站','我我想去南站。'],
+    ['取件码是123456谢谢','取件码是123456，谢谢。'],
+    ['明天下午三点可以吗谢谢','明天下午三点可以吗？谢谢。'],
+    ['晚上7:30见','晚上7:30见。'],
+    ['我还不知道几点到','我还不知道几点到。'],
+    ['我想喝一杯3.5元的豆浆','我想喝一杯3.5元的豆浆。'],
+    ['你好像很忙','你好像很忙。'],
+    ['非常谢谢你','非常谢谢你。'],
+    ['我去南站，您呢？','我去南站，您呢？'],
+    ['   ',''],['123456','123456'],
+  ]) {
+    expect(punctuateSpeech(raw)).toBe(expected)
+    expect(punctuateSpeech(expected)).toBe(expected)
+  }
 })
