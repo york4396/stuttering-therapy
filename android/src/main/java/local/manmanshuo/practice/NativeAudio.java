@@ -281,9 +281,10 @@ public final class NativeAudio {
     private void startCapture(CaptureSession.Request request) {
         permissionRequest=null;
         if(manager.isMicrophoneMute()) { event(request.id,"muted");return; }
+        request.epoch=epoch;
         if(capture!=null && capture.add(request))return;
         if(capture!=null && !capture.closed()) { event(request.id,"busy");return; }
-        CaptureSession call=new CaptureSession(epoch);
+        CaptureSession call=new CaptureSession();
         call.add(request);
         capture=call;
         microphone.execute(()->captureAudio(call));
@@ -374,7 +375,7 @@ public final class NativeAudio {
             Clip clip=problem!=null?null:new Clip(take.count<take.data.length/2?
                 Arrays.copyOf(take.data,take.count):take.data,take.count,take.rate);
             activity.runOnUiThread(()->{
-                if(call.epoch!=epoch || closed)return;
+                if(request.epoch!=epoch || closed)return;
                 if(clip==null) { event(request.id,problem);return; }
                 clips.put(request.slot,clip);
                 event(request.id,"ready",clip.duration());
@@ -500,16 +501,25 @@ public final class NativeAudio {
         });
     }
 
+    // A new passage or conversation turn retires only the old recordings.
+    // The same live microphone can continue across many recording epochs.
+    @JavascriptInterface public void clearClips() { activity.runOnUiThread(this::discardClips); }
     @JavascriptInterface public void clear() { activity.runOnUiThread(this::discard); }
 
-    private void discard() {
+    private void discardClips() {
         stopOutput();
-        permissionRequest=null;
+        if(permissionRequest!=null && !permissionRequest.live())permissionRequest=null;
         epoch++;
-        if(capture!=null)capture.close();
-        capture = null;
+        if(capture!=null)capture.stopRecording();
         analysis = 0;
         clips.clear();
+    }
+
+    private void discard() {
+        discardClips();
+        permissionRequest=null;
+        if(capture!=null)capture.close();
+        capture=null;
     }
 
     void resume() {
@@ -517,12 +527,14 @@ public final class NativeAudio {
         if (permissionRequest!=null && allowed()) startCapture(permissionRequest);
     }
 
+    boolean requestingPermission() { return permissionRequest!=null; }
+
     void pause() {
         foreground = false;
         stopOutput();
         if (capture!=null) {
             CaptureSession.Request ear=capture.monitor, rec=capture.recording;
-            if(ear!=null) { capture.stop(ear.id);event(ear.id,"cancelled"); }
+            if(ear!=null) { capture.stop(ear.id);event(ear.id,"suspended"); }
             if(rec!=null)capture.stop(rec.id);
         }
     }

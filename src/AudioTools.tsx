@@ -3,10 +3,12 @@ import { Mic, RotateCcw, Play, Square, Trash2, LoaderCircle } from 'lucide-react
 import { PickSample } from './Samples'
 import { elapsed } from './data'
 import { AndroidAudio, type AudioProps } from './AndroidAudio'
+import { usePracticeAudio } from './PracticeAudio'
 
 export function AudioTools(props: AudioProps) {
+  const {background}=usePracticeAudio()
   if (window.ManmanAudio) return <AndroidAudio audio={window.ManmanAudio} {...props}/>
-  return <BrowserAudio {...props}/>
+  return <BrowserAudio {...props} inactive={props.inactive||!!props.waiting||background}/>
 }
 
 function BrowserAudio({ slot, inactive, onBusy, onSample, selected }: AudioProps) {

@@ -187,7 +187,7 @@ export function Guide({ close }: Close) {
       <h3>第一次，可以这样开始</h3>
       <ol>
         <li><b>挑一件想说的事。</b>比如在咖啡店点一杯自己喜欢的饮品。只想练对话，也可以直接从练习库开始。</li>
-        <li><b>从短词组读到一整段。</b>先试试两三个字一组，再试五六个字、七八个字，最后去掉斜线。想停就停，可以一直用喜欢的长度。</li>
+        <li><b>从短词组读到一整段。</b>选「2–3 字」「7–8 字」或「自然读」。切换分组时会换一篇文章。</li>
         <li><b>带到生活中。</b>先独自排练，再和信任的人试一试。准备好后，在真实场景中说出你想说的那句话。</li>
         <li><b>听听自己的感受。</b>可以记下“我说出了想要的口味”。隔几天回看，选择对你有用的练习。休息和缩短练习都可以。</li>
       </ol>
@@ -197,10 +197,10 @@ export function Guide({ close }: Close) {
       <p>按本机日期每天为朗读和对话推荐同一个生活场景，{dailyCount} 天后循环。当天可以重复，也可以点「下一组」。在练习库里点「查找素材」可以按主题筛选或搜索，如“快递”“面试”。</p>
       <p>时间、地点、业务和号码都是模拟内容。可以换成家乡的说法，或编个名字、号码来练习，不必输入个人信息。</p>
       <h3>录音和回听</h3>
-      {window.ManmanAudio?.listen&&<p>戴好耳机，先调低音量。点「开启耳返」即可边说边听，也可以调整延迟。需要回听时再点录音。蓝牙设备本身可能有延迟。</p>}
+      {window.ManmanAudio?.listen&&<p>戴好耳机，先调低音量。点「开启耳返」即可边说边听，也可以调整延迟。换组和继续对话时耳返保持开启。切到后台会暂停耳返，切回后恢复。蓝牙耳机本身可能有延迟。</p>}
       <p>朗读和对话都能录音、回听或重录。想留下某段录音，请在进入下一环节前点「选作对比录音」。每条记录可保留一段，导出的文字不含音频。练习时长从进入该项到结束计算，暂停和回顾时间不计入。</p>
       <h3>练习情景对话</h3>
-      <p>选一个话题，先说自己的想法，想找灵感时点「给点思路」。{window.ManmanAudio ? '点「语音回答」，说完主动停止，检查并修改本机转写的文字。' : '点「输入回答」后，可以打字或使用输入法的语音功能。'}{window.ManmanChat && '点「启用本机 AI 追问」下载模型。模型在手机上生成回复，可能重复或答错。'}对话内容不会写进练习记录。</p>
+      <p>选一个话题，先说自己的想法，想找灵感时点「给点思路」。{window.ManmanAudio ? '点「语音回答」，说完点「发送」，手机会自动转成文字发给陪练。没说清楚的地方，可以在下一轮补充。' : '点「输入回答」后，可以打字或使用输入法的语音功能。'}{window.ManmanChat && '点「启用本机 AI 追问」下载模型。模型在手机上生成回复，可能重复或答错。'}对话内容不会写进练习记录。</p>
       <h3>什么时候寻求帮助</h3>
       <p>建议找熟悉成人口吃的言语语言治疗师做个体评估，尤其当口吃让你回避交流、感到困扰，或影响工作和生活时。未成年人应由监护人陪同寻求专业评估。</p>
       <p><b>如果突然出现新的说话困难，或伴有脸歪、一侧肢体无力等症状，请立即拨打当地急救电话。</b></p>
@@ -233,7 +233,7 @@ export function Preferences({ close, value, change, clear, hasRecords }: Close &
     <label className="preference spread">分句朗读 · 每组长度
       <select aria-label="每组长度" value={value.rhythm} onChange={e => change({ ...value, rhythm:Number(e.target.value) })}>
         <option value={-1}>跟随步骤</option>
-        {rhythms.map((r,i)=><option key={i} value={i}>{r}</option>)}
+        {rhythms.map(([value,label])=><option key={value} value={value}>{label}</option>)}
       </select>
     </label>
     {window.ManmanPlay && <div className="preference spread">
@@ -251,6 +251,7 @@ export function Preferences({ close, value, change, clear, hasRecords }: Close &
     </div>}
     <div className="preference"><h3>数据与隐私</h3>
       <p>{window.ManmanAndroid ? '练习记录仅保存在本机应用内。卸载或清除应用数据可能导致记录丢失，建议定期导出。' : '练习记录仅保存在当前浏览器，使用同一浏览器的人可能看到。清除网站数据、切换设备或使用无痕窗口可能导致记录丢失。'}</p>
+      <p>练习进度和对话文字会暂存在本机，方便回来接着练。保存记录或放弃练习后会清除暂存内容。</p>
       <p>{window.ManmanAudio?.listen ? '录音和耳返需要麦克风权限。单独开启耳返不会保存声音。' : '录音需要麦克风权限。'}录音默认临时保留。手动选作对比并保存的录音只在本机保存，删除对应记录可一并删除。</p>
       {window.ManmanChat && <p>语音识别和对话在手机上运行。下载模型会连接 Hugging Face，检查更新会连接 GitHub。</p>}
       <button className="text-button delete" disabled={!hasRecords} onClick={() => setConfirming(true)}><Trash2 size={16}/>清空练习记录</button>

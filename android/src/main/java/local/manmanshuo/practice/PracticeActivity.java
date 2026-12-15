@@ -128,8 +128,12 @@ public abstract class PracticeActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         audio.resume();
+        browser.evaluateJavascript("window.dispatchEvent(new Event('pageshow'))", null);
     }
     @Override protected void onPause() {
+        if (!audio.requestingPermission()) {
+            browser.evaluateJavascript("window.dispatchEvent(new Event('pagehide'))", null);
+        }
         audio.pause();
         super.onPause();
     }

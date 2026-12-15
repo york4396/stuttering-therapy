@@ -29,6 +29,7 @@ interface Window {
     record: (token: number, slot: number) => void
     stop: (token: number) => void
     replay: (token: number, slot: number) => void
+    clearClips: () => void
     clear: () => void
     settings: () => void
   }

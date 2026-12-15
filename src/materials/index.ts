@@ -49,10 +49,10 @@ function sceneForDay(index: number): Record<string, Material> {
 }
 
 function passage(title: string, parts: string[]) {
-  const opening = parts.slice(0,3).join('').replace(/([。！？，]?)\s*\/\s*/g,(_,mark) => mark || '，')
-  const rest = parts[3] + continuations[title]
+  const opening = parts.slice(0,-1).join('').replace(/([。！？，]?)\s*\/\s*/g,(_,mark) => mark || '，')
+  const rest = parts.at(-1)! + continuations[title]
   const full = opening + '\n' + rest
-  return [opening, rest, full, full]
+  return [opening, rest, full]
 }
 
 const days = Array.from({length: dailyCount}, (_, index) => sceneForDay(index))

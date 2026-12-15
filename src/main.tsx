@@ -7,6 +7,7 @@ import { Home, Library, History, Preferences, Guide } from './dashboard'
 import { type Stage, initialChoice } from './path'
 import { deleteSample } from './Samples'
 import { Practice } from './Practice'
+import { clearProgress, restoreProgress, type Progress, type Start } from './progress'
 import './styles.css'
 import './path.css'
 
@@ -21,15 +22,19 @@ type Panel = 'guide' | 'settings' | undefined
 function App() {
   const [settings, setSettings, settingsError] = useLocal('prefs', defaults, validSettings, migrateSettings)
   const [records, setRecords, recordsError] = useLocal<Entry[]>('records', [], validEntries)
-  const [page, setPage] = useState<Page>('home')
-  const [practice,setPractice]=useState<{id:string; index:number; stage?:Stage; daily:boolean}>()
+  const [practice,setPractice]=useState<Start|Progress|undefined>(restoreProgress)
+  const [page, setPage] = useState<Page>(practice&&!practice.daily?'library':'home')
+  function finishPractice() {
+    clearProgress()
+    setPractice(undefined)
+  }
   const [panel, setPanel] = useState<Panel>()
   const [notice, setNotice] = useState('')
   const now = useDate()
   const active=!!practice
   useEffect(() => {
     document.title = '慢慢说 · ' + (practice ? '练习中' : pages.find(p => p.key === page)?.name)
-    window.scrollTo(0,0)
+    window.scrollTo(0,practice && 'scroll' in practice ? practice.scroll : 0)
   }, [practice, page])
   useEffect(() => {
     if (!notice) return
@@ -79,12 +84,12 @@ function App() {
       </div>
     </header>
     {(settingsError || recordsError) && <p className="warning" role="alert">浏览器本地存储异常，记录可能无法保留。请允许网站存储或及时导出记录。</p>}
-    {practice ? <Practice id={practice.id} stage={practice.stage} daily={practice.daily} initialSet={practice.index}
-      changeRhythm={rhythm=>setSettings({...settings,rhythm})} settings={settings} onExit={()=>setPractice(undefined)}
+    {practice ? <Practice initial={'step' in practice?practice:undefined} id={practice.id} stage={practice.stage} daily={practice.daily} initialSet={practice.index}
+      changeRhythm={rhythm=>setSettings({...settings,rhythm})} settings={settings} onExit={finishPractice}
       onSave={entry=>{
         const persisted=setRecords([entry,...records])
         if(!persisted && entry.sample) void deleteSample(entry.id).catch(()=>{})
-        setPractice(undefined)
+        finishPractice()
         if(persisted)setNotice('本次练习已记录')
       }}/> :
       <main className="wrap main">

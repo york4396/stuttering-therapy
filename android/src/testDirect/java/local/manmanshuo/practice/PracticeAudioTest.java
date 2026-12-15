@@ -6,7 +6,7 @@ import static org.junit.Assert.*;
 
 public class PracticeAudioTest {
     @Test public void independentSessionCanRunWithoutAnyTake() {
-        CaptureSession call=new CaptureSession(12);
+        CaptureSession call=new CaptureSession();
         CaptureSession.Request ear=new CaptureSession.Request(1,-1,120);
         assertTrue(call.add(ear));
         assertTrue(call.active());
@@ -26,8 +26,25 @@ public class PracticeAudioTest {
         assertFalse(call.add(take));
     }
 
+    @Test public void changingPassagesKeepsTheSameMonitorAndItsDelay() {
+        CaptureSession call=new CaptureSession();
+        CaptureSession.Request ear=new CaptureSession.Request(1,-1,200);
+        assertTrue(call.add(ear));
+        for(int i=2;i<=5;i++){
+            CaptureSession.Request take=new CaptureSession.Request(i,0,0);
+            assertTrue(call.add(take));
+            call.stopRecording();
+            assertTrue(take.stopping);
+            call.finish(take);
+            assertFalse(call.retireIfEmpty());
+            assertSame(ear,call.monitor);
+            assertEquals(200,call.monitor.delay);
+            assertTrue(call.active());
+        }
+    }
+
     @Test public void stoppingHeadphonesDoesNotFinishOrReplaceRecording() {
-        CaptureSession call=new CaptureSession(1);
+        CaptureSession call=new CaptureSession();
         CaptureSession.Request take=new CaptureSession.Request(1,0,0);
         CaptureSession.Request ear=new CaptureSession.Request(2,-1,0);
         assertTrue(call.add(take));

@@ -3,7 +3,8 @@ import { ExpressionCue, Picture } from './Stages'
 import { saveSample, type Sample } from './Samples'
 import { markPhrases, rhythms } from './phrasing'
 import { Conversation } from './Conversation'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { saveProgress, useBackground, type ChatDraft, type Progress, type PracticePhase } from './progress'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight, Pause, Play, SlidersHorizontal, ChevronDown, RotateCw, Check, Heart, Timer, MessageCircle, Smile, Meh, Frown } from 'lucide-react'
 import { exercises } from './content'
 import { dailyCount, dayIndex, requestSteps } from './materials'
@@ -11,10 +12,11 @@ import { MaterialPicker } from './MaterialPicker'
 import { type Settings, type Entry, elapsed, duration, dayKey } from './data'
 import { Art, Modal } from './ui'
 import { AudioTools } from './AudioTools'
+import { PracticeAudio } from './PracticeAudio'
 
-function usePracticeTime(stopped: boolean) {
-  const sum = useRef(0)
-  const [seconds, setSeconds] = useState(0)
+function usePracticeTime(stopped:boolean, initial=0) {
+  const sum = useRef(initial*1000)
+  const [seconds, setSeconds] = useState(initial)
   useEffect(() => {
     if (stopped) return
     const start = performance.now()
@@ -30,31 +32,32 @@ function usePracticeTime(stopped: boolean) {
 }
 
 type Props = {
-  stage?:Stage; id: string; settings: Settings; changeRhythm: (level:number)=>void; daily: boolean; initialSet: number
+  initial?:Progress; stage?:Stage; id: string; settings: Settings; changeRhythm: (level:number)=>void; daily: boolean; initialSet: number
   onExit: () => void; onSave: (entry: Entry) => void
 }
 
-export function Practice({ stage,id:initialLesson, settings, changeRhythm, daily, initialSet, onExit, onSave }: Props) {
+export function Practice({ initial,stage,id:initialLesson, settings, changeRhythm, daily, initialSet, onExit, onSave }: Props) {
   // The daily reading and conversation share one clock, one optional clip and one review.
-  const [readTitle,setReadTitle]=useState('')
-  const [full,setFull]=useState(false)
+  const [readTitle,setReadTitle]=useState(initial?.readTitle ?? '')
+  const [full,setFull]=useState(initial?.full ?? false)
   const [readingBusy,setReadingBusy]=useState(false)
   const id=readTitle?'dialogue':initialLesson
   const ex = exercises[id]
   const [choice, setChoice] = useState(initialSet)
-  const [step, setStep] = useState(0)
+  const [step, setStep] = useState(initial?.step ?? 0)
   const [choosing, setChoosing] = useState(false)
   const path=stage===undefined?null:stages[stage]
   const title=daily&&readTitle?'语音对话':path?.title??ex.name
   const sets=pathSets(stage,id)
   const material=sets[choice]
   const opening=stage===0, express=stage===1, life=stage===4
-  const [options,setOptions]=useState(false)
-  const [details,setDetails]=useState(false)
-  const [length,setLength]=useState<number>()
-  const [expression,setExpression]=useState('')
-  const [ease,setEase]=useState('')
-  const [challenge,setChallenge]=useState('')
+  const [options,setOptions]=useState(initial?.options ?? false)
+  const [details,setDetails]=useState(initial?.details ?? false)
+  const [length,setLength]=useState<number|undefined>(initial?.length)
+  const [chat,setChat]=useState<ChatDraft|undefined>(initial?.chat)
+  const [expression,setExpression]=useState(initial?.expression ?? '')
+  const [ease,setEase]=useState(initial?.ease ?? '')
+  const [challenge,setChallenge]=useState(initial?.challenge ?? '')
   const [sample,selectSample]=useState<Sample>()
   const [saving,setSaving]=useState(false)
   const [error,setError]=useState('')
@@ -62,19 +65,22 @@ export function Practice({ stage,id:initialLesson, settings, changeRhythm, daily
   const words=pictures[picture]
   const useRequest = !life && id === 'support' && choice < dailyCount
   const steps:{title:string;hint:string;question?:boolean}[]=opening ? pathSteps.start : express ? pathSteps.express : life ? pathSteps.life : useRequest ? requestSteps : ex.steps
-  const [phase, setPhase] = useState<'active'|'paused'|'review'>('active')
+  const [phase, setPhase] = useState<PracticePhase>(initial?.phase ?? 'active')
   const [exiting, setExiting] = useState(false)
-  const [feeling, setFeeling] = useState('')
-  const [note, setNote] = useState('')
+  const [feeling, setFeeling] = useState(initial?.feeling ?? '')
+  const [note, setNote] = useState(initial?.note ?? '')
   const paused = phase === 'paused'
   const review = phase === 'review'
   const stopped = phase !== 'active' || exiting || choosing
-  const seconds = usePracticeTime(stopped || (life&&step===1))
+  const background=useBackground()
+  const seconds = usePracticeTime(stopped || background || (life&&step===1),initial?.seconds)
   const current = steps[step]
   const dialogue = id==='dialogue'
   const reading = id==='phrasing' && (!opening||step<2)
   const auto = settings.rhythm == null || settings.rhythm===-1
-  const rhythm = opening ? length??(step===0?4:5) : auto ? step : settings.rhythm!
+  const stepRhythm = rhythms[step]?.[0] ?? 0
+  const rhythm = opening ? length??(step===0?4:5) : auto ? stepRhythm : settings.rhythm!
+  const nextChoice = (choice+1) % (daily&&reading ? dailyCount : sets.length)
   const cueLength=opening?rhythm:length??[5,0,1,3][step]
   const setName=express ? (step<2?words[0]:material.title) : material.title
   const summary=readTitle?readTitle+' · '+setName:setName
@@ -82,16 +88,16 @@ export function Practice({ stage,id:initialLesson, settings, changeRhythm, daily
   const prompt = useMemo(()=>reading ? markPhrases(source,rhythm,opening) : source,[source,rhythm,reading,opening])
   const isLast = step === steps.length - 1
 
-  useEffect(() => {
-    const pause = () => { if (document.hidden) setPhase(prev => prev === 'active' ? 'paused' : prev) }
-    const hide = () => setPhase(prev => prev === 'active' ? 'paused' : prev)
-    document.addEventListener('visibilitychange', pause)
-    window.addEventListener('pagehide',hide)
-    return () => {
-      document.removeEventListener('visibilitychange',pause)
-      window.removeEventListener('pagehide',hide)
-    }
-  }, [])
+  useLayoutEffect(()=>{
+    const saveDraft=()=>saveProgress({
+      id:initialLesson,index:choice,stage,daily,readTitle,step,full,options,length,phase,seconds,chat,
+      scroll:window.scrollY,feeling,note,details,expression,ease,challenge,
+    })
+    saveDraft()
+    window.addEventListener('pagehide',saveDraft)
+    return ()=>window.removeEventListener('pagehide',saveDraft)
+  },[initialLesson,choice,stage,daily,readTitle,step,full,options,length,phase,seconds,chat,
+    feeling,note,details,expression,ease,challenge,background])
   function move(to: number) {
     setLength(undefined)
     setOptions(false)
@@ -102,10 +108,21 @@ export function Practice({ stage,id:initialLesson, settings, changeRhythm, daily
     setChoosing(false)
     if (index === choice) return
     setChoice(index)
+    setChat(undefined)
     setFull(false)
     setReadingBusy(false)
     selectSample(prev=>readTitle && prev?.key.startsWith('reading-')?prev:undefined)
     move(express&&step>=2?2:0)
+  }
+  function switchRhythm(level:number) {
+    if (readingBusy) return
+    const next = level===-1 ? stepRhythm : level
+    if(next!==rhythm) {
+      // Preserve the current step and expanded view when swapping passages.
+      setChoice(nextChoice)
+      window.scrollTo(0,0)
+    }
+    if(level===-1 || next!==rhythm) changeRhythm(level)
   }
   function bindSample(key:string,label:string) {
     return {selected:sample?.key===key,onSample:(audio?:Blob)=>{
@@ -137,7 +154,8 @@ export function Practice({ stage,id:initialLesson, settings, changeRhythm, daily
     })
   }
 
-  return <main className="practice">
+  return <PracticeAudio background={background} active={phase==='active'&&!exiting&&!(life&&step===1)}>
+  <main className="practice">
     <div className="spread session-top">
       <button className="text-button" disabled={saving} onClick={() => setExiting(true)}><ArrowLeft size={19}/>退出练习</button>
       {!review && <div className="inline">
@@ -151,15 +169,15 @@ export function Practice({ stage,id:initialLesson, settings, changeRhythm, daily
         <div className="inline"><Art index={ex.art}/><h1>{title}</h1></div>
         {opening||life||(express&&step<2) ? <select className="choose-material" aria-label="选择练习素材" disabled={paused} value={express?picture:choice} onChange={e=>changeSet(+e.target.value)}>
           {(express?pictures.map(p=>p[0]):sets.map(m=>m.title)).map((title,i)=><option key={i} value={i}>{title}</option>)}
-        </select>:<button className="choose-material" aria-label="选择练习素材" disabled={paused} onClick={() => setChoosing(true)}>
+        </select>:<button className="choose-material" aria-label="选择练习素材" disabled={paused||readingBusy} onClick={() => setChoosing(true)}>
           <span>{setName}</span><ChevronDown size={16}/>
         </button>}
       </div>
       <div className="spread material-details">
         <span>{daily?(dialogue?'2 / 2':'1 / 2')+' · '+material.topic:path?(life?material.scene:express&&step<2?'图说日常':material.topic):<>{choice === dayIndex(new Date()) && '今日推荐 · '}{material.topic}</>}</span>
         <div className="inline">
-        {(dialogue||express||(opening&&reading))&&<button className="text-button" disabled={paused} aria-expanded={options} aria-label="练习选项" onClick={()=>setOptions(!options)}><SlidersHorizontal size={15}/>{options?'收起':'选项'}</button>}
-        <button className="text-button" disabled={paused} onClick={() => changeSet((choice+1)%(daily&&reading?dailyCount:sets.length))}><RotateCw size={14}/>下一组</button></div>
+        {(express||(opening&&reading))&&<button className="text-button" disabled={paused} aria-expanded={options} aria-label="练习选项" onClick={()=>setOptions(!options)}><SlidersHorizontal size={15}/>{options?'收起':'选项'}</button>}
+        <button className="text-button" disabled={paused||readingBusy} onClick={() => changeSet(nextChoice)}><RotateCw size={14}/>下一组</button></div>
       </div>
       {!daily && !dialogue && <div className="stepper" aria-label={'第 ' + (step + 1) + ' 步，共 ' + steps.length + ' 步'}>
         {steps.map((s,i) => <span key={s.title} className={i <= step ? 'filled' : ''}/>)}
@@ -185,12 +203,12 @@ export function Practice({ stage,id:initialLesson, settings, changeRhythm, daily
         </div>}
         {reading && !opening && <div className="rhythms">
           {!daily&&<div className="spread"><span>每组长度</span>
-            <button className="text-button" aria-pressed={auto} onClick={()=>changeRhythm(-1)}>
+            <button className="text-button" disabled={readingBusy} aria-pressed={auto} onClick={()=>switchRhythm(-1)}>
               {auto && <Check size={14}/>}跟随步骤
             </button>
           </div>}
           <div className="rhythm-options" role="group" aria-label="每组长度">
-            {rhythms.map((label,i)=><button key={i} aria-pressed={rhythm===i} onClick={()=>changeRhythm(i)}>{label}</button>)}
+            {rhythms.map(([value,label])=><button key={value} disabled={readingBusy} aria-pressed={rhythm===value} onClick={()=>switchRhythm(value)}>{label}</button>)}
           </div>
         </div>}
         <div className={'prompt'+(reading?' passage':'')}>
@@ -209,9 +227,9 @@ export function Practice({ stage,id:initialLesson, settings, changeRhythm, daily
           {express&&step===2&&<ExpressionCue question={source} change={()=>changeSet((choice+1+Math.floor(Math.random()*(sets.length-1)))%sets.length)}/>}
         </div>
       </>}
-      {dialogue ? <Conversation options={options} key={choice} material={material} guided={stage===2} inactive={stopped} paused={paused}
+      {dialogue ? <Conversation initial={chat} onProgress={setChat} key={choice} material={material} inactive={stopped} paused={paused}
           onReview={daily?reviewNow:undefined} bindSample={bindSample}/> :
-        <AudioTools key={choice} onBusy={daily?setReadingBusy:undefined} {...bindSample('reading-'+step,daily?'朗读 · '+setName:current.title)} slot={step} inactive={stopped||(life&&step===1)}/>}
+        <AudioTools key={choice} onBusy={reading&&!opening?setReadingBusy:undefined} {...bindSample('reading-'+choice+'-'+step,reading&&!opening?'朗读 · '+setName:current.title)} slot={step} inactive={stopped||(life&&step===1)}/>}
       {daily ? reading&&!paused&&<div className="spread practice-bottom">
         <button className="text-button" aria-expanded={full} onClick={()=>{setFull(!full);window.scrollTo(0,0)}}>{full?'收起全文':'展开全文'}</button>
         <button className="primary" disabled={readingBusy} onClick={enterDialogue}>进入对话<ArrowRight size={17}/></button>
@@ -263,4 +281,5 @@ export function Practice({ stage,id:initialLesson, settings, changeRhythm, daily
       </div>
     </Modal>}
   </main>
+  </PracticeAudio>
 }

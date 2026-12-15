@@ -1,5 +1,6 @@
 import { phrases } from './materials/phrases'
-export const rhythms = ['2–3 字','5–6 字','7–8 字','自然读'] as const
+// Keep stored IDs stable. ID 1 was the old 5–6 character reading option.
+export const rhythms = [[0,'2–3 字'],[2,'7–8 字'],[3,'自然读']] as const
 const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter('zh-CN',{granularity:'word'}) : null
 
 // Prefer whole words and natural boundaries. A name or a number can exceed the target.

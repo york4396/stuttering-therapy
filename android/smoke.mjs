@@ -54,7 +54,8 @@ try {
         else window.manmanAudioEvent(token,'ready',1600)
       },
       replay(token,slot) { window.replaySlot=slot; window.replayId = token },
-      clear(){ window.cleared = true },
+      clearClips(){ window.clipResets=(window.clipResets||0)+1 },
+      clear(){ window.ear=0; window.cleared = true },
       settings(){ window.openSettings = true },
     }
     window.ManmanAndroid = {
@@ -128,7 +129,7 @@ try {
   await click('停止回听')
   await click('播放录音')
   await p.evaluate(()=>window.manmanAudioEvent(window.replayId,'ended',0))
-  for (let step=1; step<4; step++) {
+  for (let step=1; step<3; step++) {
     await click('下一步')
     assert.equal(await p.getByRole('button',{name:'播放录音'}).count(),0)
     await click('录音回听')
@@ -139,7 +140,7 @@ try {
   }
   await click('上一步')
   await click('播放录音')
-  assert.equal(await p.evaluate(()=>window.replaySlot),2)
+  assert.equal(await p.evaluate(()=>window.replaySlot),1)
   await click('停止回听')
   await click('重录')
   await p.getByRole('button',{name:/停止录音/}).click()
@@ -154,13 +155,30 @@ try {
   await click('保存记录')
   await click('今日练习')
   await click('开始练习')
+  assert.deepEqual(await p.locator('.rhythm-options button').allTextContents(),['2–3 字','7–8 字','自然读'])
+  const first=await p.locator('.choose-material').innerText()
+  await click('开启耳返')
+  const ear=await p.evaluate(()=>window.ear)
+  await click('7–8 字')
+  assert.notEqual(await p.locator('.choose-material').innerText(),first)
+  await click('下一组')
   await click('进入对话')
-  assert.equal(await p.getByLabel('我的回答').count(),0)
-  await click('语音回答')
-  await p.getByRole('button',{name:/停止录音/}).click()
-  assert.equal(await p.getByLabel('我的回答').inputValue(),'加点辣椒')
-  await click('继续聊')
-  assert.equal(await p.locator('.mine').innerText(),'加点辣椒')
+  assert.equal(await p.getByRole('button',{name:'练习选项'}).count(),0)
+  for(let i=1;i<=2;i++) {
+    await click('语音回答')
+    await click('发送')
+    assert.equal(await p.getByLabel('我的回答').count(),0)
+    assert.equal(await p.locator('.mine').count(),i)
+    assert.equal(await p.locator('.mine').last().innerText(),'加点辣椒')
+    assert.equal(await p.evaluate(()=>window.ear),ear)
+  }
+  assert.ok(await p.evaluate(()=>window.clipResets>=4))
+  await p.evaluate(()=>window.dispatchEvent(new Event('pagehide')))
+  await p.waitForFunction(()=>window.ear===0)
+  await p.evaluate(()=>window.dispatchEvent(new Event('pageshow')))
+  await p.waitForFunction(()=>window.ear>0)
+  await p.reload()
+  assert.equal(await p.locator('.mine').count(),2)
   await click('回顾练习')
   await click('保存记录')
   await p.getByRole('button',{name:'设置',exact:true}).waitFor()

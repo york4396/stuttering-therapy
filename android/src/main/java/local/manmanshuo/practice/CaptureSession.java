@@ -4,6 +4,7 @@ package local.manmanshuo.practice;
 final class CaptureSession {
     static final class Request {
         final int id, slot;
+        int epoch; // Assigned before handing this recording to the microphone worker.
         volatile int delay;
         volatile boolean stopping;
         Request(int id, int slot, int delay) {
@@ -14,11 +15,8 @@ final class CaptureSession {
         boolean live() { return slot<0; }
     }
 
-    final int epoch;
     volatile Request recording, monitor;
     private boolean closed;
-
-    CaptureSession(int epoch) { this.epoch=epoch; }
 
     synchronized boolean add(Request request) {
         if (closed) return false;
@@ -34,6 +32,9 @@ final class CaptureSession {
     synchronized void stop(int id) {
         if (monitor!=null && monitor.id==id) monitor=null;
         if (recording!=null && recording.id==id) recording.stopping=true;
+    }
+    synchronized void stopRecording() {
+        if (recording!=null) recording.stopping=true;
     }
     synchronized void finish(Request request) {
         if (request==recording) recording=null;

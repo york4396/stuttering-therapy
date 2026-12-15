@@ -84,7 +84,8 @@ test('old plan does not create a second path and personal settings survive',asyn
   await go(page,'开始练习')
   await expect(page.locator('h1')).toHaveText('分句朗读')
   await expect(page.locator('.timer')).toHaveCount(0)
-  await expect(btn(page,'5–6 字')).toHaveAttribute('aria-pressed','true')
+  await expect(btn(page,'5–6 字')).toHaveCount(0)
+  await expect(btn(page,'7–8 字')).toHaveAttribute('aria-pressed','true')
   await go(page,'进入对话')
   await go(page,'退出练习')
   await go(page,'放弃并退出')
@@ -243,20 +244,34 @@ test('blocked storage warns and still allows immediate export',async ({page})=>{
   await expect(page.locator('.entry')).toHaveCount(1)
   await expect(btn(page,'导出全部')).toBeEnabled()
 })
-test('progressive segmentation preserves words, punctuation and preferences', async({page})=>{
+test('three reading lengths change passages, keep words and preserve the current step', async({page})=>{
   await home(page)
   await openLesson(page,'分句朗读')
   await expect(btn(page,'听例句')).toHaveCount(0)
-  for (const name of ['2–3 字','5–6 字','7–8 字','自然读']) {
+  await expect(page.locator('.rhythm-options button')).toHaveText(['2–3 字','7–8 字','自然读'])
+  const plain = async()=> (await page.locator('.sentence').textContent())!.replaceAll(' / ','')
+  for (const name of ['2–3 字','7–8 字','自然读']) {
     await expect(btn(page,name)).toHaveAttribute('aria-pressed','true')
     if (name!=='自然读') await go(page,'下一步')
   }
-  const plain = await page.locator('.sentence').textContent()
-  for (const name of ['2–3 字','5–6 字','7–8 字']) {
+  const texts = new Set([await plain()])
+  for (const name of ['2–3 字','自然读','7–8 字']) {
+    const before = await page.locator('.choose-material').textContent()
     await go(page,name)
-    expect((await page.locator('.sentence').textContent())!.replaceAll(' / ','')).toBe(plain)
+    await expect(page.locator('.choose-material')).not.toHaveText(before!)
+    await expect(page.locator('.instruction')).toContainText('3 / 3')
+    const passage = await plain()
+    expect(texts.has(passage)).toBe(false)
+    texts.add(passage)
+    await go(page,name)
+    expect(await plain()).toBe(passage)
   }
   await page.reload()
+  await expect(btn(page,'7–8 字')).toHaveAttribute('aria-pressed','true')
+  await expect(page.locator('.instruction')).toContainText('3 / 3')
+  await go(page,'退出练习')
+  await go(page,'放弃并退出')
+  await go(page,'今日练习')
   await go(page,'开始练习')
   await expect(btn(page,'7–8 字')).toHaveAttribute('aria-pressed','true')
   expect(markPhrases('公交车今天来了。',0)).toContain('公交车')
@@ -289,7 +304,7 @@ test('493 coherent sets, including 90 distinct recommendations in each lesson',(
         const lengths = [0,1,2].map(r=>markPhrases(m.prompts[2],r).split(' / ').length)
         expect(lengths[0]).toBeGreaterThan(lengths[1])
         expect(lengths[1]).toBeGreaterThanOrEqual(lengths[2])
-        expect(m.prompts[3]).not.toContain('/')
+        expect(m.prompts[2]).not.toContain('/')
       }
     }
   }
@@ -390,7 +405,7 @@ test('old plans with a retired lesson keep history and a usable practice plan',a
   await expect(page.locator('.timer')).toHaveCount(0)
 })
 
-test('local conversation asks for confirmation and drops stale replies after changing scenes',async({page})=>{
+test('local conversation sends on one tap and drops stale replies after changing scenes',async({page})=>{
   await page.addInitScript(()=>{
     let installed=false
     Object.assign(window,{
@@ -419,22 +434,19 @@ test('local conversation asks for confirmation and drops stale replies after cha
   await page.locator('summary').click()
   await go(page,'下载模型')
   await go(page,'语音回答')
-  await page.locator('.recording').click()
-  await expect(page.getByLabel('我的回答')).toHaveValue('我想加个鸡蛋')
   expect(await page.evaluate(()=>Reflect.has(window,'replyRequest'))).toBe(false)
-  await go(page,'播放录音')
-  await page.getByLabel('我的回答').fill('我想加两个鸡蛋')
   await go(page,'发送')
+  await expect(page.getByLabel('我的回答')).toHaveCount(0)
+  await expect(page.locator('.mine')).toHaveText('我想加个鸡蛋')
   const request=()=>page.evaluate(()=>Reflect.get(window,'replyRequest'))
   const first=await request()
-  expect(first.answer).toBe('我想加两个鸡蛋')
+  expect(first.answer).toBe('我想加个鸡蛋')
   await page.evaluate(id=>window.manmanChatEvent?.(id,'reply','两个鸡蛋，要葱吗？'),first.token)
   await expect(page.locator('.theirs').last()).toHaveText('两个鸡蛋，要葱吗？')
   await expect(btn(page,'语音回答')).toBeVisible()
   await expect(page.getByLabel('我的回答')).toHaveCount(0)
   await go(page,'语音回答')
-  await page.locator('.recording').click()
-  await page.getByLabel('我的回答').fill('不要葱')
+  await page.evaluate(()=>{window.ManmanAudio!.transcribe=(id:number)=>window.manmanTranscript?.(id,'不要葱')})
   await go(page,'发送')
   const second=await request()
   expect(second.history).toContain('两个鸡蛋，要葱吗？')

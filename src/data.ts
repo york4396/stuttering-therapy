@@ -82,7 +82,7 @@ export function useLocal<T>(name: string, initial: T, valid: (value: T) => boole
 }
 export function migrateSettings(value: Settings): Settings {
   const plan = value.plan.filter(id => id !== 'onset')
-  return {plan:plan.length ? plan : defaultPlan, showTimer:value.showTimer, rhythm:value.rhythm ?? -1}
+  return {plan:plan.length ? plan : defaultPlan, showTimer:value.showTimer, rhythm:value.rhythm===1 ? 2 : value.rhythm ?? -1}
 }
 const known = (id: string) => id === 'onset' || Object.hasOwn(exercises,id)
 export const entryTitle=(e:Entry)=>e.daily?'今日练习':e.stage!==undefined&&validStage(e.stage)?stages[e.stage].title:historyLesson(e.lesson).name
