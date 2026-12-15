@@ -8,8 +8,8 @@ function divide(text: string, max: number) {
   const boundaries = new Map<number,string>()
   if (segmenter) for (const item of segmenter.segment(text)) boundaries.set(item.index,item.segment)
   for (let i=0; i<text.length;) {
-    let word = ''
-    for (let n=Math.min(5,text.length-i); n>=2; --n) {
+    let word = text.slice(i).match(/^(?:[零一二三四五六七八九十百两0-9]+号线|[东西南北]站|现在|想要|今天|早上|同事|高铁|明天|豆浆|清蒸|鲈鱼)/)?.[0]??''
+    for (let n=Math.min(5,text.length-i); !word&&n>=2; --n) {
       const candidate = text.slice(i,i+n)
       if (phrases.has(candidate)) { word=candidate; break }
     }
@@ -21,6 +21,7 @@ function divide(text: string, max: number) {
     words.push(word)
     i += word.length
   }
+  if(max===2)return words.join(' / ')
   const cost = Array<number>(words.length+1).fill(Infinity)
   const next: number[] = []
   cost[words.length] = 0
@@ -40,9 +41,11 @@ function divide(text: string, max: number) {
   for (let i=0; i<words.length; i=next[i]) result.push(words.slice(i,next[i]).join(''))
   return result.join(' / ')
 }
-export function markPhrases(text: string, rhythm: number) {
+export function markPhrases(text: string, rhythm: number, classical=false) {
   const clean = text.replace(/\s+\/\s+/g,'')
-  const max = [3,6,8][rhythm]
+  const max = [3,6,8,0,1,2,4][rhythm]
+  if(max===1 || (classical&&max===2)) return clean.replace(/[\p{Script=Han}]+/gu, part=>
+    (max===1 ? Array.from(part) : part.match(/.{1,2}/gu)!).join(' / '))
   if (!max) return clean
   return clean.replace(/[\p{L}\p{M}\p{N}]+/gu, clause => divide(clause,max))
 }

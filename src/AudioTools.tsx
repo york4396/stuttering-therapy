@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Mic, RotateCcw, Play, Square, Trash2, LoaderCircle } from 'lucide-react'
+import { PickSample } from './Samples'
 import { elapsed } from './data'
 import { AndroidAudio, type AudioProps } from './AndroidAudio'
 
@@ -8,12 +9,13 @@ export function AudioTools(props: AudioProps) {
   return <BrowserAudio {...props}/>
 }
 
-function BrowserAudio({ slot, inactive, onBusy }: AudioProps) {
+function BrowserAudio({ slot, inactive, onBusy, onSample, selected }: AudioProps) {
   const [requesting,setRequesting] = useState(false)
   const [seconds,setSeconds] = useState<number | null>(null)
   const [message,setMessage] = useState('')
   const [playing,setPlaying] = useState(false)
   const [clips,setClips] = useState<Record<number,string>>({})
+  const blobs=useRef(new Map<number,Blob>())
   const urls = useRef(new Map<number,string>())
   const player = useRef<HTMLAudioElement>(null)
   const active = useRef<MediaRecorder | null>(null)
@@ -46,6 +48,7 @@ function BrowserAudio({ slot, inactive, onBusy }: AudioProps) {
   function save(key:number, url:string) {
     const old = urls.current.get(key)
     if (old) URL.revokeObjectURL(old)
+    if(!url)blobs.current.delete(key)
     urls.current.set(key,url)
     setClips(prev=>({...prev,[key]:url}))
   }
@@ -73,7 +76,12 @@ function BrowserAudio({ slot, inactive, onBusy }: AudioProps) {
         clearInterval(timer)
         if (active.current === recorder) stop()
         if (!alive.current || failed) return
-        if (chunks.length) save(slot,URL.createObjectURL(new Blob(chunks, { type: recorder.mimeType || chunks[0].type })))
+        if (chunks.length) {
+          const blob=new Blob(chunks,{type:recorder.mimeType||chunks[0].type})
+          onSample?.()
+          blobs.current.set(slot,blob)
+          save(slot,URL.createObjectURL(blob))
+        }
         else setMessage('没有录到声音，请检查麦克风或直接继续。')
       }
       recorder.onerror = () => {
@@ -110,11 +118,12 @@ function BrowserAudio({ slot, inactive, onBusy }: AudioProps) {
             if (playing) { el.pause(); el.currentTime=0 }
             else el.play().catch(()=>setMessage('播放失败，请重新录音。'))
           }}>{playing ? <><Square size={15}/>停止回听</> : <><Play size={17}/>播放录音</>}</button>
-          <button className="icon-btn" title="删除录音" aria-label="删除录音" onClick={()=>{stop();save(slot,'')}}><Trash2 size={17}/></button>
+          <button className="icon-btn" title="删除录音" aria-label="删除录音" onClick={()=>{stop();onSample?.();save(slot,'')}}><Trash2 size={17}/></button>
         </div>}
       </>}
     </div>
+    {clip&&onSample&&!playing&&!requesting&&seconds===null&&<PickSample key={clip} get={()=>{const sample=blobs.current.get(slot);if(!sample)throw Error();return sample}} selected={selected} select={onSample}/>}
     <p className="small" role="status">{message || (seconds !== null ? '正在录音，最长 2 分钟。' :
-      clip ? '每步单独保留，换组或退出后丢弃。' : '录音可选，仅在本机回听。')}</p>
+      clip ? '每步独立，默认换组或退出后丢弃。' : '录音可选，仅在本机回听。')}</p>
   </div>
 }

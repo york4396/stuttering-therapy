@@ -5,8 +5,11 @@ import { exercises } from './content'
 import { dayIndex } from './materials'
 import { type Entry, defaults, useDate, useLocal, validEntries, validSettings, migrateSettings } from './data'
 import { Home, Library, History, Preferences, PlanEditor, Guide } from './dashboard'
+import { type Stage, stages, validStage, initialChoice } from './path'
+import { deleteSample } from './Samples'
 import { Practice } from './Practice'
 import './styles.css'
+import './path.css'
 
 const pages = [
   { key: 'home', name: '今日练习', icon: House },
@@ -20,6 +23,8 @@ function App() {
   const [settings, setSettings, settingsError] = useLocal('prefs', defaults, validSettings, migrateSettings)
   const [records, setRecords, recordsError] = useLocal<Entry[]>('records', [], validEntries)
   const [page, setPage] = useState<Page>('home')
+  const [stage,setStage]=useState<Stage>()
+  const [resume,remember,pathError]=useLocal<Stage>('stage',0,validStage)
   const [panel, setPanel] = useState<Panel>()
   const [queue, setQueue] = useState<string[]>([])
   const [selected, setSelected] = useState<number>()
@@ -28,9 +33,9 @@ function App() {
   const lesson = queue[0]
   const active = !!lesson
   useEffect(() => {
-    document.title = '慢慢说 · ' + (active ? exercises[lesson].name : pages.find(p => p.key === page)?.name)
+    document.title = '慢慢说 · ' + (active ? (stage!==undefined?stages[stage].title:exercises[lesson].name) : pages.find(p => p.key === page)?.name)
     window.scrollTo(0,0)
-  }, [lesson, page])
+  }, [lesson, stage, page])
   useEffect(() => {
     if (!notice) return
     const timer = setTimeout(() => setNotice(''), 2500)
@@ -38,7 +43,23 @@ function App() {
   }, [notice])
   const close = () => setPanel(undefined)
   const navigate = (key: Page) => { setNotice(''); setPage(key); window.scrollTo(0,0) }
-  const start = (ids: string[], index?: number) => { setSelected(index); setQueue(ids); setNotice('') }
+  const start = (ids: string[], index?: number) => { setStage(undefined); setSelected(index); setQueue(ids); setNotice('') }
+  const openStage=(n:Stage)=>{
+    setNotice('')
+    if(n===5){setQueue([]);setStage(undefined);navigate('history');return}
+    remember(n)
+    setStage(n)
+    setSelected(initialChoice(n,dayIndex(now)))
+    setQueue([stages[n].lesson])
+  }
+  async function erase(id?:string) {
+    try {
+      if(records.some(r=>r.sample&&(!id||r.id===id)))await deleteSample(id)
+      else if(!id)void deleteSample().catch(()=>{})
+      setRecords(id?records.filter(r=>r.id!==id):[])
+      setNotice(id?'已删除记录':'已清空练习记录')
+    } catch { setNotice('本机录音未能删除，请稍后重试') }
+  }
   useEffect(() => {
     if (!window.ManmanAndroid) return
     window.manmanBack = () => {
@@ -67,21 +88,23 @@ function App() {
         </div>}
       </div>
     </header>
-    {(settingsError || recordsError) && <p className="warning" role="alert">浏览器本地存储异常，记录可能无法保留。请允许网站存储或及时导出记录。</p>}
-    {active ? <Practice key={lesson} id={lesson} changeRhythm={rhythm=>setSettings({...settings,rhythm})} next={queue[1]} settings={settings}
+    {(settingsError || pathError || recordsError) && <p className="warning" role="alert">浏览器本地存储异常，记录可能无法保留。请允许网站存储或及时导出记录。</p>}
+    {active ? <Practice key={lesson+'-'+stage} stage={stage} id={lesson} changeRhythm={rhythm=>setSettings({...settings,rhythm})} next={queue[1]} settings={settings}
       initialSet={selected ?? dayIndex(now)}
       onExit={() => setQueue([])}
       onSave={(entry, proceed) => {
-        setRecords([entry,...records])
+        const persisted=setRecords([entry,...records])
+        if(!persisted && entry.sample) void deleteSample(entry.id).catch(()=>{})
+        if(stage!==undefined && proceed){openStage((stage+1) as Stage);return}
         setSelected(undefined)
         setQueue(proceed ? queue.slice(1) : [])
         if (!proceed) setNotice('本次练习已记录')
       }}/> :
       <main className="wrap main">
-        {page === 'home' && <Home now={now} records={records} plan={settings.plan} edit={() => setPanel('plan')}
+        {page === 'home' && <Home stage={resume} openStage={openStage} now={now} records={records} plan={settings.plan} edit={() => setPanel('plan')}
           start={start} goToHistory={() => navigate('history')}/>}
         {page === 'library' && <Library start={start}/>}
-        {page === 'history' && <History now={now} records={records} remove={id => setRecords(records.filter(r => r.id !== id))}
+        {page === 'history' && <History now={now} records={records} remove={erase}
           practice={() => navigate('home')}/>}
         <footer>
           <span className="inline"><ShieldCheck size={15}/>练习数据仅保存在本机</span>
@@ -92,7 +115,7 @@ function App() {
     }}/>}
     {panel === 'guide' && <Guide close={close}/>}
     {panel === 'settings' && <Preferences close={close} value={settings} change={setSettings} hasRecords={!!records.length}
-      clear={() => { setRecords([]); setNotice('已清空练习记录') }}/>}
+      clear={()=>erase()}/>}
     {notice && !recordsError && !settingsError && <div className="toast" role="status"><CheckCircle2 size={18}/>{notice}</div>}
   </>
 }

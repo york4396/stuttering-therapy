@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { stages, validStage } from './path'
 import { defaultPlan, exercises, historyLesson } from './content'
 
 export type Entry = {
@@ -10,6 +11,11 @@ export type Entry = {
   seconds: number
   feeling: string
   note: string
+  stage?: number
+  expression?: string
+  ease?: string
+  sample?: string
+  challenge?: string
 }
 export type Settings = { showTimer: boolean; plan: string[]; rhythm?: number }
 export const defaults: Settings = { showTimer: true, rhythm: -1, plan: defaultPlan }
@@ -70,6 +76,7 @@ export function useLocal<T>(name: string, initial: T, valid: (value: T) => boole
     try { localStorage.setItem(key, JSON.stringify(value)) }
     catch { warning = true }
     setState({ value, warning })
+    return !warning
   }
   return [state.value, update, state.warning] as const
 }
@@ -78,9 +85,11 @@ export function migrateSettings(value: Settings): Settings {
   return {plan:plan.length ? plan : defaultPlan, showTimer:value.showTimer, rhythm:value.rhythm ?? -1}
 }
 const known = (id: string) => id === 'onset' || Object.hasOwn(exercises,id)
+export const entryTitle=(e:Entry)=>e.stage!==undefined&&validStage(e.stage)?stages[e.stage].title:historyLesson(e.lesson).name
 export function validEntries(entries: Entry[]) {
   return Array.isArray(entries) && entries.every(e => known(e.lesson)
     && [e.id,e.set,e.feeling,e.note,e.date].every(v => typeof v === 'string')
+    && [e.expression,e.sample,e.challenge,e.ease].every(v=>v===undefined||typeof v==='string')
     && dayKey(localDate(e.date)) === e.date && Number.isFinite(e.at) && Number.isFinite(e.seconds) && e.seconds >= 0)
 }
 export function validSettings(value: Settings) {
@@ -91,8 +100,8 @@ export function validSettings(value: Settings) {
 export function downloadEntries(entries: Entry[]) {
   const data = entries.map(e => {
     const time = new Date(e.at)
-    return [e.date + ' ' + pad(time.getHours()) + ':' + pad(time.getMinutes()), historyLesson(e.lesson).name + ' · ' + e.set,
-      '时长 ' + duration(e.seconds), e.feeling && '感受 ' + e.feeling, e.note].filter(Boolean).join('\n')
+    return [e.date + ' ' + pad(time.getHours()) + ':' + pad(time.getMinutes()), entryTitle(e) + ' · ' + e.set,
+      '时长 ' + duration(e.seconds), e.feeling && '感受 ' + e.feeling,e.expression,e.ease,e.challenge,e.sample && '录音仅留本机', e.note].filter(Boolean).join('\n')
   }).join('\n\n')
   const text = '慢慢说 · 练习记录\n\n' + data
   if (window.ManmanAndroid) {

@@ -29,9 +29,7 @@ import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.net.URL;
 import java.security.MessageDigest;
-import java.util.ArrayList;
 import java.util.Collections;
-import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -199,24 +197,28 @@ public final class LocalChat {
                         engine.initialize();
                     }
                     if (!valid(id)) return;
-                    String role = scene.contains("摊主") || scene.contains("店员") || scene.contains("服务员") ?
-                        "你是一个情景对话搭档。例子：用户说「我想要杯拿铁，能少加点糖吗」，店员回答「没问题，给你做少糖的。要冰的还是热的？」。只输出你扮演的角色说的话。场景：" + scene + "。"
-                        : "你是个很会接话的人。用简短中文先回应用户的意思，然后问一个新问题，禁止重复对方的问题。" + scene + "。";
+                    String[] parts=scene.split("[|]",3);
+                    String focus=parts.length>1?parts[1]:"事情的细节";
+                    int attempt=parts.length>2?Integer.parseInt(parts[2]):0;
+                    StringBuilder role=new StringBuilder("你是").append(parts[0]).append("。之前的对话仅供参考，别问重复的问题。");
                     JSONArray history = new JSONArray(json);
-                    List<Message> context = new ArrayList<>();
-                    for (int i=Math.max(0,history.length()-6); i<history.length(); ++i) {
-                        JSONObject m = history.getJSONObject(i);
-                        String text = m.getString("text");
-                        if (text.length()>160) text = text.substring(0,160);
-                        context.add(m.getBoolean("mine") ? Message.Companion.user(text) : Message.Companion.model(text));
+                    for (int i=Math.max(0,history.length()-6);i<history.length();i++){
+                        JSONObject m=history.getJSONObject(i);
+                        String text=m.getString("text").replaceAll("[<>]","");
+                        role.append(m.getBoolean("mine")?"对方：":"你：")
+                            .append(text.substring(Math.max(0,text.length()-96))).append("\n");
                     }
-                    ConversationConfig config = new ConversationConfig(Contents.Companion.of(role),context,
-                        Collections.emptyList(),new SamplerConfig(20,0.85,0.42,16 + history.length()/2),false,Collections.emptyList(),
-                        Collections.singletonMap("enable_thinking",false),null,false,128);
+                    String input=answer.replaceAll("[<>]","");
+                    String prompt=focus.equals("回答")
+                        ? "你是"+parts[0]+"。请简短回答："+input
+                        : "和你聊天的人说：“"+input+"”。请你用一句自然的中文反问对方，想知道"+focus+"。只输出问句。";
+                    ConversationConfig config = new ConversationConfig(Contents.Companion.of(role.toString()),Collections.emptyList(),
+                        Collections.emptyList(),new SamplerConfig(20,0.85,0.42,16 + history.length()/2 + attempt),false,Collections.emptyList(),
+                        Collections.singletonMap("enable_thinking",false),null,false,96);
                     try (Conversation conversation = engine.createConversation(config)) {
                         running = conversation;
                         if (!valid(id)) return;
-                        Message response = conversation.sendMessage(answer);
+                        Message response = conversation.sendMessage(prompt);
                         StringBuilder out = new StringBuilder();
                         for (Content c: response.getContents().getContents()) {
                             if (c instanceof Content.Text) out.append(((Content.Text)c).getText());

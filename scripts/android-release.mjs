@@ -65,7 +65,7 @@ async function publish() {
   const sha = createHash('sha256').update(readFileSync(asset)).digest('hex')
   const tag = 'android-'+match[1]
   const download = 'https://github.com/'+name+'/releases/download/'+tag+'/manmanshuo.apk'
-  const highlights = match[1]==='7' ? '分句朗读支持逐步加长词组，93 篇文章已扩写。每一步都能录音、回听和重录。情景对话支持离线语音识别，可在手机内选装千问模型。旧记录会保留。\n\n' : ''
+  const highlights = match[1]==='8' ? '首页新增渐进练习，可以从短句、看图表达练到自然对话和生活实践。语音回答可以分段接着说，手机上的千问能根据上下文追问或回答。耳返默认关闭，只有主动选作对比并保存的录音才会留在本机。覆盖更新保留原有记录。\n\n' : match[1]==='7' ? '分句朗读支持逐步加长词组，93 篇文章已扩写。每一步都能录音、回听和重录。情景对话支持离线语音识别，可在手机内选装千问模型。旧记录会保留。\n\n' : ''
   const notes = highlights + '**[下载慢慢说 v'+match[2]+' 安卓安装包]('+download+')**\n\n请在手机上打开 manmanshuo.apk 安装。已安装旧版时请选择「更新」，保留原应用和数据。v1.1.3 及更早版本请先手动覆盖安装一次。之后点「设置 → 一键更新」，即可在应用内下载，再按安卓提示确认安装。\n\n[查看本版源码](https://github.com/'+name+'/tree/'+commit+')\n\nSHA-256 '+sha
   if (commit !== revision()) throw new Error('打包期间源码发生变化，请重新构建。')
   verify()

@@ -1,0 +1,98 @@
+/* Personal practice path, independent of the daily checklist */
+.path-home {margin-top:20px;padding:12px 22px}
+.path-home h2 {font-size:17px;color:var(--deep)}
+.path-start {display:flex;align-items:center;text-align:left;width:100%;gap:14px;padding:14px 0;border-top:1px solid var(--line)}
+.path-start:hover,.path-start[aria-current] {color:var(--accent)}
+.path-home .path-start {padding:9px 0 3px;border:none}
+.path-start b {font-weight:600}
+.path-start small {display:block;color:var(--muted);font-size:13px;margin-top:4px;line-height:1.55}
+.path-num {font:600 17px Georgia,serif;display:grid;place-items:center;background:var(--wash);color:var(--deep);width:43px;height:43px;flex:none;border-radius:16px 16px 16px 4px}
+.path-start>svg {color:var(--accent);margin-left:auto}
+.path-start[aria-current] .path-num {color:white;background:var(--accent)}
+.clip-actions {display:flex;flex-wrap:wrap;justify-content:center;gap:0 14px}
+.clip-actions .text-button {font-size:13px;min-height:36px}
+.practice select,.comparison select {max-width:100%;border:1px solid #cedfd5;border-radius:12px;padding:8px;background:#fff;color:var(--deep);font-size:14px;min-height:38px}
+.practice select.choose-material {max-width:48%;text-overflow:ellipsis}
+.pace,.comparison,.example,.draft-cue,.keep-sample {background:#f1f7f2;padding:13px 16px;border-radius:14px}
+.example,.draft-cue {margin-top:8px}
+.example,.draft-cue p {color:var(--deep);font-size:16px;line-height:1.8;overflow-wrap:anywhere}
+.draft-cue small {color:var(--muted)}
+.pace {width:100%;max-width:450px;padding:5px 10px;background:#ffffffa8}
+.pace .spread,.conversation-controls,.monitor {flex-wrap:wrap;gap:6px}
+.pace label,.monitor,.conversation-controls label {display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.pace-live {display:flex;justify-content:center;align-items:center;gap:12px;padding:10px;color:var(--deep)}
+.pace-live strong {font-size:24px;overflow-wrap:anywhere}
+.conversation-controls {display:flex;justify-content:space-between;margin:10px 0}
+.monitor select,.conversation-controls select {padding:6px;font-size:13px}
+.conversation .text-button[aria-pressed=true] {color:var(--accent);font-weight:600}
+.scene-art {position:relative;isolation:isolate;overflow:hidden;display:flex;gap:16px;align-items:flex-end;justify-content:center;background:linear-gradient(#d6eae8,#fff4d9);border-radius:17px;width:min(100%,380px);height:150px;padding-bottom:20px;color:#185e51}
+.scene-sun {position:absolute;top:18px;right:15%;width:38px;height:38px;border-radius:50%;background:#ffcd7d;z-index:-2}
+.scene-hill {position:absolute;width:145%;height:80px;bottom:-30px;background:#b4d8c2;transform:rotate(-5deg);border-radius:70% 50% 0 0;z-index:-1}
+.scene-art svg {fill:#fffbef;filter:drop-shadow(0 4px 0 #33645722)}
+.scene-art svg:last-child {fill:#ffd099}
+.scene-3 {background:linear-gradient(#457374,#abcec1)}
+.scene-3 .scene-sun {background:#fae8b8}
+.scene-1 .scene-hill,.scene-3 .scene-hill {transform:none;background:#d2cdc0}
+.self-review {border:0;padding:0;margin:0 0 18px;display:flex;gap:6px;min-width:0}
+.self-review legend {font-size:15px;margin-bottom:9px}
+.self-review button {border-radius:12px;flex:1;color:var(--deep);padding:9px 2px;font-size:14px;border:1px solid var(--line);background:white}
+.self-review [aria-pressed=true] {background:var(--wash);border-color:var(--accent);font-weight:600}
+.challenge {display:block;margin:0 0 16px}
+.challenge input {font:inherit;display:block;width:100%;padding:12px;border-radius:12px;border:1px solid #dbe6df;margin-top:10px}
+.keep-sample {margin-bottom:15px}
+.keep-sample p,.comparison p {font-size:14px;text-align:left}
+.comparison {margin:18px 0;padding:18px}
+.comparison h2 {font-size:17px;margin-bottom:4px}
+.compare-pair {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:14px;margin-top:12px}
+.compare-pair>div,.entry-copy {min-width:0}
+.compare-pair label {display:block;font-size:14px}
+.compare-pair select {width:100%;margin-top:6px}
+.kept-clip {display:block;width:100%;max-width:390px;height:40px;margin:8px 0}
+.entry-copy .small {text-align:left;overflow-wrap:anywhere}
+@media(max-width:600px) {
+ .path-home {margin-top:14px;padding:9px 14px 11px}
+ .path-start {gap:10px}
+ .path-start small {font-size:12px}
+ .path-home h2 {font-size:16px}
+ .practice-title .inline {min-width:0}
+ .self-review button {font-size:13px}
+ .practice-card .feelings {gap:5px}
+ .practice-card .feelings button {gap:3px}
+}
+@media(max-width:365px) {
+ .practice-title h1 {font-size:16px}
+ .practice select.choose-material {max-width:44%}
+ .practice .conversation-controls label {gap:2px}
+ .practice .conversation-controls select {font-size:12px;padding:5px 2px}
+ .pace {padding-inline:3px}
+ .self-review button {font-size:12px}
+}
+
+/* Keep the tools secondary to the current prompt. */
+.tune {background:#f4f8f5;border-radius:14px;margin:8px 0;padding:12px}
+.tune .monitor {justify-content:space-between;font-size:14px;color:var(--ink)}
+.tune p {font-size:12px;margin-top:5px}
+.reflection .review-more {margin:0 0 14px auto}
+.reflection .feelings {margin-bottom:6px}
+.reflection .actions {margin-top:20px}
+.length-note {color:var(--accent);font-size:14px}
+.conversation-controls {margin-bottom:12px}
+.draft-cue {margin:6px 0 14px;padding:10px 13px}
+.draft-cue p {max-height:9em;overflow:auto}
+.prompt .pace .text-button {color:var(--accent)}
+@media(max-width:720px){
+ .site-header.in-session {display:none}
+ .practice {margin-top:10px}
+ .session-top {padding-bottom:8px}
+ .practice-card {padding-block:16px}
+ .practice-bottom {margin-top:16px;padding-top:14px}
+ .practice-card .prompt {margin:16px 0;padding:18px 14px 11px}
+ .practice-card .passage {padding-top:28px}
+ .instruction p {font-size:14px}
+ .practice-card .audio-tools {gap:6px}
+ .practice-card .material-details {flex-wrap:wrap;gap:1px}
+ .conversation .chat-log {margin-bottom:0}
+ .conversation .chat-hint {min-height:32px}
+ .conversation .send-row {margin-top:6px}
+ .entry-copy .text-button {white-space:normal}
+}

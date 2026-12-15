@@ -22,13 +22,14 @@ import com.k2fsa.sherpa.onnx.OfflineRecognizer;
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig;
 import com.k2fsa.sherpa.onnx.OfflineStream;
 import org.json.JSONObject;
-import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
+import android.util.Base64;
 import java.util.Map;
 import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-// Only the bundled page can use this interface. Samples never leave app memory.
+// Only the bundled page can request a clip for opt-in, local history.
 public final class NativeAudio {
     static final int MIC_PERMISSION = 1;
     private static final int PCM = AudioFormat.ENCODING_PCM_16BIT;
@@ -42,7 +43,8 @@ public final class NativeAudio {
     private final ExecutorService transcription = Executors.newSingleThreadExecutor();
     private OfflineRecognizer recognizer; // Only touched by transcription worker
     private volatile int analysis;
-    private final Map<Integer,Clip> clips = new HashMap<>();
+    private final Map<Integer,Clip> clips = new ConcurrentHashMap<>();
+    private int monitorId, monitorDelay = -1, permissionDelay = -1;
     private int permissionSlot;
     private volatile int generation;
     private int playback;
@@ -200,6 +202,30 @@ public final class NativeAudio {
         return activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
     }
 
+    @JavascriptInterface public int sampleRate(int slot){
+        Clip clip=clips.get(slot);
+        return clip==null?0:clip.rate;
+    }
+    @JavascriptInterface public String sampleChunk(int slot,int offset){
+        Clip clip=clips.get(slot);
+        if(clip==null || offset<0)return "";
+        int count=Math.min(24000,Math.min(clip.count,clip.rate*30)-offset);
+        if(count<=0)return "";
+        byte[] bytes=new byte[count*2];
+        for(int i=0;i<count;i++){
+            short x=clip.pcm[offset+i];
+            bytes[2*i]=(byte)x;
+            bytes[2*i+1]=(byte)(x>>8);
+        }
+        return Base64.encodeToString(bytes,Base64.NO_WRAP);
+    }
+    @JavascriptInterface public void monitor(int id,int ms){
+        activity.runOnUiThread(()->{
+            monitorId=id;
+            monitorDelay=ms>=0&&ms<=300?ms:-1;
+        });
+    }
+
     @JavascriptInterface public void record(int id, int slot) {
         activity.runOnUiThread(() -> {
             if (closed || !foreground || slot < 0 || slot > 7 || capture != null || permissionRequest != 0) {
@@ -208,6 +234,8 @@ public final class NativeAudio {
             }
             stopOutput();
             permissionSlot = slot;
+            permissionDelay=monitorId==id?monitorDelay:-1;
+            monitorId=0;
             if (allowed()) { startCapture(id); return; }
             permissionRequest = id;
             try {
@@ -242,15 +270,15 @@ public final class NativeAudio {
     private void startCapture(int id) {
         permissionRequest = 0;
         if (manager.isMicrophoneMute()) { event(id, "muted"); return; }
-        Capture call = new Capture(id, permissionSlot);
+        Capture call = new Capture(id, permissionSlot, permissionDelay);
         capture = call;
         microphone.execute(() -> captureAudio(call));
     }
 
     private static final class Capture {
-        final int id, slot;
+        final int id, slot, delay;
         volatile boolean stop;
-        Capture(int id,int slot) { this.id = id; this.slot = slot; }
+        Capture(int id,int slot,int delay) { this.id = id; this.slot = slot; this.delay=delay; }
     }
 
     private static final class Clip {
@@ -292,6 +320,7 @@ public final class NativeAudio {
 
     private void captureAudio(Capture call) {
         AudioRecord mic = null;
+        HeadphoneMonitor monitor=null;
         Clip result = null;
         String status = "busy";
         try {
@@ -299,6 +328,10 @@ public final class NativeAudio {
             mic = openMic();
             if (mic == null) return;
             int rate = mic.getSampleRate();
+            if(call.delay>=0){
+                try { monitor=new HeadphoneMonitor(manager,rate,call.delay); }
+                catch(RuntimeException e){status="headphones";return;}
+            }
             short[] data = new short[rate * MAX_SECONDS];
             int count = 0, peak = 0;
             activity.runOnUiThread(() -> {
@@ -306,7 +339,7 @@ public final class NativeAudio {
             });
             long start = SystemClock.elapsedRealtime(), lastRead = start;
             while (!call.stop && count < data.length && SystemClock.elapsedRealtime()-start < MAX_SECONDS*1000L) {
-                int n = mic.read(data, count, Math.min(rate/20, data.length-count), AudioRecord.READ_NON_BLOCKING);
+                int n = mic.read(data, count, Math.min(rate/(monitor==null?20:100), data.length-count), AudioRecord.READ_NON_BLOCKING);
                 if (n < 0 || SystemClock.elapsedRealtime() - lastRead > 3000) {
                     status = "interrupted";
                     return;
@@ -314,6 +347,10 @@ public final class NativeAudio {
                 if (n == 0) { SystemClock.sleep(10); continue; }
                 lastRead = SystemClock.elapsedRealtime();
                 for (int i = count; i < count+n; i++) peak = Math.max(peak, Math.abs((int)data[i]));
+                if(monitor!=null && !call.stop){
+                    try { monitor.write(data,count,n); }
+                    catch(RuntimeException e){status="headphones";return;}
+                }
                 count += n;
             }
             if (count < rate/8) { status = "short"; return; }
@@ -324,6 +361,7 @@ public final class NativeAudio {
         } catch (RuntimeException e) {
             status = "interrupted";
         } finally {
+            if(monitor!=null)monitor.close();
             if (mic != null) {
                 try { mic.stop(); } catch (IllegalStateException ignored) { }
                 mic.release();

@@ -51,8 +51,10 @@ try {
   async function practice(note) {
     await click(/^(开始|继续)练习$/)
     await click('结束本项')
-    await page.locator('textarea').fill(note)
-    await click('保存并退出')
+    await page.locator('textarea:visible').fill(note)
+    // Only the final remaining item has no next exercise.
+    await click(/^(保存并退出|保存记录)$/)
+    await page.getByRole('button',{name:'设置',exact:true}).waitFor()
   }
   await page.goto(origin)
   await click('设置')

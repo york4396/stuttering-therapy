@@ -4,24 +4,24 @@ import { Check, ChevronDown, Download, Lightbulb, RotateCw, Send } from 'lucide-
 import type { Material } from './materials'
 import { AudioTools } from './AudioTools'
 
-type Line = { mine: boolean; text: string }
+import { asksQuestion, cleanReply, followup, type Line } from './followup'
+import { markPhrases } from './phrasing'
+import type { BindSample } from './Samples'
+const progression=[5,0,6,1,2,3]
+const lengths=[[4,'单字'],[5,'短词'],[0,'2–3 字'],[6,'约 4 字'],[1,'5–6 字'],[2,'7–8 字'],[3,'自然说']] as const
 let serial = 0
-const prompts = [
-  '你最在意的是什么？可以再说具体一点吗？',
-  '如果原来的安排不合适，你还想试试哪种办法？',
-  '能举个例子，说说你为什么这样想吗？',
-  '你会怎么向一个刚认识的人解释这件事？',
-  '如果换成你来问，你想知道什么？',
-  '要是只能再说一句话，你最想补充什么？',
-]
-export function Conversation({material,inactive,paused}:{material:Material;inactive:boolean;paused:boolean}) {
+export function Conversation({material,inactive,paused,guided,bindSample,delay,options}:{delay:number;options:boolean;material:Material;inactive:boolean;paused:boolean;guided:boolean;bindSample:BindSample}) {
   const chat = window.ManmanChat
+  const [pace,setPace]=useState(guided?-1:3)
+  const [style,setStyle]=useState('')
+  const request=useRef({alternative:0,replace:false,fallback:''})
   const [availability,setAvailability] = useState(()=>chat?.status() ?? 'unsupported')
   const [useAI,setAI] = useState(availability==='ready')
   const [lines,setLines] = useState<Line[]>([{mine:false,text:material.prompts[1]}])
   const [draft,setDraft] = useState('')
   const [hint,setHint] = useState(false)
   const [round,setRound] = useState(0)
+  const currentPace=pace===-1?progression[Math.min(round,progression.length-1)]:pace
   const [session,reset] = useState(0)
   const [audioBusy,setAudioBusy] = useState(false)
   const [action,setAction] = useState<''|'setup'|'reply'>('')
@@ -49,9 +49,13 @@ export function Conversation({material,inactive,paused}:{material:Material;inact
       if (state==='ready') setAI(true)
       if (state==='reply') {
         const sent = input.current
-        setLines(old=>[...old,{mine:true,text:sent},{mine:false,text:value}])
-        setDraft('')
-        setRound(n=>n+1)
+        const {fallback,replace}=request.current
+        setLines(old=>{
+          const cleaned=cleanReply(value,old,sent)
+          const before=replace?old.slice(0,-1):[...old,{mine:true,text:sent}]
+          return [...before,{mine:false,text:cleaned||fallback,guided:!cleaned}]
+        })
+        if(!replace){setDraft('');setRound(n=>n+1)}
         setHint(false)
       }
     }
@@ -65,6 +69,14 @@ export function Conversation({material,inactive,paused}:{material:Material;inact
     if (log.current) log.current.scrollTop = log.current.scrollHeight
   },[lines,pending,paused])
 
+  useEffect(()=>{
+    if(!pending)return
+    const timeout=setTimeout(()=>{
+      if(id.current){cancel();setProblem('这次等得有点久。可以重试，或改用话题引导。')}
+    },45000)
+    return ()=>clearTimeout(timeout)
+  },[pending])
+  useEffect(()=>{if(inactive&&pending)cancel()},[inactive,pending])
   function cancel() {
     id.current = 0
     chat?.cancel()
@@ -79,17 +91,22 @@ export function Conversation({material,inactive,paused}:{material:Material;inact
     id.current = ++serial
     chat.prepare(id.current,fromFile)
   }
-  function send() {
-    const text = draft.trim()
-    if (!text || audioBusy || action || inactive) return
+  function send(replace=false) {
+    const text = replace?lines.at(-2)?.text||'':draft.trim()
+    if (!text || text.length>300 || audioBusy || action || inactive) return
     setProblem('')
     if (ai && chat) {
+      const alternative=replace?request.current.alternative+1:0
+      const history=replace?lines.slice(0,-2):lines
+      const {target,question}=followup(material,history,text,alternative)
+      request.current={alternative,replace,fallback:question}
       input.current = text
       setAction('reply')
       id.current = ++serial
-      chat.reply(id.current,partner(material.title),JSON.stringify(lines.slice(-6)),text)
+      const role=style||partner(material.title).split('你的身份是').at(-1)
+      chat.reply(id.current,role+'|'+target+'|'+alternative,JSON.stringify(history.slice(-6)),text)
     } else {
-      const follow = round===0 && suggested ? material.prompts[3] : prompts[round%prompts.length]
+      const follow = round===0 && suggested ? material.prompts[3] : followup(material,lines,text).question
       setLines(old=>[...old,{mine:true,text},{mine:false,text:follow}])
       setDraft('')
       setRound(n=>n+1)
@@ -99,8 +116,8 @@ export function Conversation({material,inactive,paused}:{material:Material;inact
 
   return <div className="conversation" hidden={paused}>
     <div className="spread conversation-heading">
-      <span>{ai ? '本机 AI 对话' : '话题引导'} · 第 {round+1} 轮</span>
-      {ready && <button className="text-button" disabled={!!action} onClick={()=>{setAI(!useAI); setProblem('')}}>{ai ? '改用话题引导' : '启用 AI 对话'}</button>}
+      <span>{ai ? '本机 AI · 回复可能有误' : '预设引导'} · 第 {round+1} 轮</span>
+      {ready && (options||problem||!useAI) && <button className="text-button" disabled={!!action} onClick={()=>{setAI(!useAI); setProblem('')}}>{ai ? '改用话题引导' : '启用 AI 对话'}</button>}
       {!ready && <span>{window.ManmanAudio ? '离线语音转文字' : '自主表达'}</span>}
     </div>
     {!ready && chat && availability!=='unsupported' && <details className="setup" open={expanded || setup || !!problem} onToggle={e=>setExpanded(e.currentTarget.open)}>
@@ -115,26 +132,46 @@ export function Conversation({material,inactive,paused}:{material:Material;inact
       </div>}
       <p className="model-file">支持导入 Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm</p>
     </details>}
+    <div hidden={!options} className="conversation-controls">
+      <label>搭档<select aria-label="对话身份" value={style} disabled={!!action||audioBusy||!!round} onChange={e=>{
+        setStyle(e.target.value)
+        setLines([{mine:false,text:e.target.value?'想和我聊聊「'+material.title+'」吗？发生什么事了？':material.prompts[1]}])
+      }}>
+        <option value="">场景角色</option>{['朋友','家人','同事','邻居'].map(s=><option key={s}>{s}</option>)}
+      </select></label>
+      <label>分组提示<select aria-label="回答分组" value={pace} onChange={e=>setPace(Number(e.target.value))}>
+        <option value={-1}>逐轮加长</option>
+        {lengths.map(([value,name])=><option value={value} key={value}>{name}</option>)}
+      </select></label>
+    </div>
     <div ref={log} role="log" aria-label="对话内容" className="chat-log">
-      {lines.map((line,i)=><p key={i} className={line.mine?'mine':'theirs'}>{line.text}</p>)}
-      {pending && <><p className="mine">{input.current}</p><p className="theirs">正在思考…</p></>}
+      {lines.map((line,i)=><p key={i} className={line.mine?'mine':'theirs'}>{line.guided&&<small>话题引导 · </small>}{line.text}</p>)}
+      {pending && <>{!request.current.replace&&<p className="mine">{input.current}</p>}<p className="theirs">正在思考…</p></>}
     </div>
     {problem && <p className="chat-error" role="alert">{problem}</p>}
-    {!ready && <p className="chat-help">{availability==='unsupported' ? '当前设备使用话题引导。' : ''}引导问题预先写好，不分析你的回答。</p>}
-    {ai && <p className="chat-help">千问在本机生成回复，内容可能有误，仅供练习。</p>}
-    <button className="text-button chat-hint" aria-expanded={hint} onClick={()=>setHint(!hint)}><Lightbulb size={15}/>{hint ? '收起思路' : '给点思路'}</button>
+    {options && !ai && <p className="chat-help">{availability==='unsupported' ? '当前设备使用话题引导。' : ''}根据话题和关键词提供预设问题。</p>}
+    {options && ai && <p className="chat-help">千问在本机生成回复，内容可能有误，仅供练习。</p>}
+    <div className="spread">
+    {ai&&round>0&&!pending&&<button className="text-button link" disabled={audioBusy} onClick={()=>send(true)}>{asksQuestion(lines.at(-2)?.text||'')?'换个回答':'换个问法'}</button>}
+    <button className="text-button chat-hint" aria-expanded={hint} onClick={()=>setHint(!hint)}><Lightbulb size={15}/>{hint ? '收起思路' : '给点思路'}</button></div>
     {hint && <p className="idea">{round===0 ? (suggested ? '可以聊聊' : '比如说，') + material.prompts[2] : round===1 && !suggested ? '也可以补充一句，'+material.prompts[3] : '先说你最想表达的意思，再补一个细节，或者反问对方一句。'}</p>}
-    <AudioTools key={session+'-'+round} slot={0} inactive={inactive || pending} onText={value=>setDraft(value.slice(0,300))} onBusy={setAudioBusy}/>
-    <textarea aria-label="我的回答" rows={2} maxLength={300} value={draft} disabled={pending || audioBusy}
-      placeholder={window.ManmanAudio ? '语音转写后可以修改，也可以直接打字' : '写下想说的话，或用输入法语音输入'} onChange={e=>setDraft(e.target.value)}/>
+    {currentPace!==3&&round>0&&!draft.trim()&&<p className="chat-help">这一轮可以试试{lengths.find(([n])=>n===currentPace)?.[1]}一组，按自己的节奏说。</p>}
+    {currentPace!==3&&(!round||draft.trim())&&<div className="draft-cue"><small>{draft.trim()?'我的话 · 仅作停顿参考':'分组示例 · 可以按自己的节奏说'}</small>
+      <p>{markPhrases(draft.trim()||(suggested||style?'我想先说一件最近的小事。':material.prompts[2]),currentPace)}</p>
+    </div>}
+    <AudioTools delay={delay} {...bindSample(session+'-'+round,'第 '+(round+1)+' 轮回答')} key={session+'-'+round} slot={0}
+      inactive={inactive || pending} draft={draft} onText={setDraft} onBusy={setAudioBusy}/>
+    {draft.length>300&&<p role="alert">本轮有 {draft.length} 个字。请精简到 300 字以内再发送。</p>}
+    <textarea aria-label="我的回答" rows={draft.length>26?3:1} maxLength={300} value={draft} disabled={pending || audioBusy}
+      placeholder={window.ManmanAudio ? '也可以直接打字' : '写下想说的话，或用输入法语音输入'} onChange={e=>setDraft(e.target.value)}/>
     <div className="spread send-row">
-      <button className="text-button" disabled={!!action || audioBusy} onClick={()=>{
-        setLines([{mine:false,text:material.prompts[1]}]); setDraft(''); setRound(0); setHint(false); setProblem('')
+      <button className="text-button" style={{visibility:round||draft?'visible':'hidden'}} disabled={!!action || audioBusy} onClick={()=>{
+        setStyle('');setLines([{mine:false,text:material.prompts[1]}]); setDraft(''); setRound(0); setHint(false); setProblem('')
         reset(s=>s+1)
         chat?.leave()
       }}><RotateCw size={14}/>重新开始</button>
       {pending ? <button className="secondary" onClick={cancel}>取消回复</button> :
-      <button className="primary" disabled={!draft.trim() || audioBusy || setup} onClick={send}>
+      <button className="primary" disabled={!draft.trim() || draft.length>300 || audioBusy || setup} onClick={()=>send()}>
         {ai ? <><Send size={16}/>发送</> : <>继续聊<Check size={16}/></>}
       </button>}
     </div>

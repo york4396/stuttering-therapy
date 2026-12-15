@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { LoaderCircle, Mic, Play, Square, Trash2, RotateCcw } from 'lucide-react'
+import { nativeSample, PickSample, type ChooseSample } from './Samples'
 import { elapsed } from './data'
 
 let serial = 0
 type Mode = 'idle' | 'transcribing' | 'requesting' | 'recording' | 'finishing' | 'playing'
 const problems: Record<string, string> = {
+  headphones:'未检测到可用耳机或输出已切换，请连接耳机或在选项中关闭耳返。',
   denied: '还没有麦克风权限。请在应用设置的「权限」中允许使用麦克风。',
   muted: '系统麦克风已关闭。请打开手机的麦克风访问开关后重试。',
   busy: '无法启动麦克风。请先结束通话或关闭其他录音应用，再试一次。',
@@ -17,12 +19,16 @@ const problems: Record<string, string> = {
 }
 
 export type AudioProps = {
+  delay?:number
+  onSample?: ChooseSample
+  selected?: boolean
+  draft?: string
   slot: number
   inactive: boolean
   onText?: (text: string) => void
   onBusy?: (busy: boolean) => void
 }
-export function AndroidAudio({ audio, slot, inactive, onText, onBusy }: AudioProps & {
+export function AndroidAudio({ audio, slot, inactive, delay=-1, onText, onBusy, onSample, selected, draft }: AudioProps & {
   audio: NonNullable<Window['ManmanAudio']>
 }) {
   const [mode, setMode] = useState<Mode>('idle')
@@ -32,6 +38,8 @@ export function AndroidAudio({ audio, slot, inactive, onText, onBusy }: AudioPro
   const token = useRef(0)
   const current = useRef<Mode>('idle')
   const capturedSlot = useRef(slot)
+  const prefix=useRef('')
+  const recording=useRef({prefix:'',clear:onSample})
   const active = useRef({slot,inactive,onText,onBusy})
   active.current = {slot,inactive,onText,onBusy}
   const change = (next: Mode) => {
@@ -57,7 +65,7 @@ export function AndroidAudio({ audio, slot, inactive, onText, onBusy }: AudioPro
       if (token.current !== id || !id || current.current !== 'transcribing') return
       token.current = 0
       change('idle')
-      if (!active.current.inactive && capturedSlot.current === active.current.slot) active.current.onText?.(text)
+      if (!active.current.inactive && capturedSlot.current === active.current.slot) active.current.onText?.(prefix.current+text)
     }
     window.manmanAudioEvent = (id,status,duration) => {
       if (!id || token.current !== id) return
@@ -68,6 +76,8 @@ export function AndroidAudio({ audio, slot, inactive, onText, onBusy }: AudioPro
       const key = capturedSlot.current
       const visible = active.current.slot === key && !active.current.inactive
       if (status === 'ready') {
+        recording.current.clear?.()
+        prefix.current=recording.current.prefix
         setClips(prev => ({...prev,[key]:duration}))
         if (visible && active.current.onText) {
           token.current = ++serial
@@ -95,20 +105,25 @@ export function AndroidAudio({ audio, slot, inactive, onText, onBusy }: AudioPro
     return () => clearInterval(timer)
   }, [mode])
 
-  function begin(next: 'requesting' | 'playing' | 'transcribing') {
+  function begin(next: 'requesting' | 'playing' | 'transcribing', append=false) {
     if (current.current !== 'idle') return
     const id = ++serial
     token.current = id
     capturedSlot.current = slot
     setError('')
     change(next)
-    if (next === 'requesting') audio.record(id,slot)
+    if (next === 'requesting') {
+      recording.current={prefix:append?draft||'':'',clear:onSample}
+      audio.monitor?.(id,delay)
+      audio.record(id,slot)
+    }
     if (next === 'playing') audio.replay(id,slot)
     if (next === 'transcribing') audio.transcribe(id,slot)
   }
   function remove() {
     stop()
     audio.forget(slot)
+    onSample?.()
     setError('')
     setClips(prev => ({...prev,[slot]:0}))
   }
@@ -117,7 +132,7 @@ export function AndroidAudio({ audio, slot, inactive, onText, onBusy }: AudioPro
   const hint = problems[error] || (mode === 'recording' ? '正在录音，最长 2 分钟。' :
     mode === 'requesting' ? '正在准备麦克风，请允许录音权限。' :
     mode === 'transcribing' ? '正在本机识别，转写后可以修改。' :
-    clipMs ? '录音 ' + elapsed(Math.ceil(clipMs/1000)) + (onText ? ' · 发送后丢弃音频' : ' · 每步单独保留，换组或退出后丢弃') :
+    clipMs ? '录音 ' + elapsed(Math.ceil(clipMs/1000)) + (onText ? ' · 默认发送后丢弃' : ' · 默认换组或退出后丢弃') :
     onText ? '说完点停止，停顿不会自动结束。音频留在本机。' : '录音可选，仅在本机回听。')
   return <div className="audio-tools" hidden={inactive}>
     <div className="audio-row">
@@ -139,6 +154,11 @@ export function AndroidAudio({ audio, slot, inactive, onText, onBusy }: AudioPro
     </div>
     <p className="small" role="status">{hint}</p>
     {error === 'denied' && <button className="text-button" onClick={() => audio.settings()}>打开应用设置</button>}
-    {!!clipMs && onText && mode==='idle' && <button className="text-button" onClick={()=>begin('transcribing')}>重新识别</button>}
+    {delay>=0&&mode==='recording'&&<p className="small">耳返中 · 不舒服时请停止录音</p>}
+    {mode==='idle'&&(clipMs>0||draft)&&<div className="clip-actions">
+      {onText&&draft&&draft.length<300&&<button className="text-button link" onClick={()=>begin('requesting',true)}>接着说</button>}
+      {clipMs>0&&onText&&<button className="text-button" onClick={()=>begin('transcribing')}>重新识别</button>}
+      {clipMs>0&&audio.sampleChunk&&onSample&&<PickSample key={slot+'-'+clipMs} get={()=>nativeSample(slot)} selected={selected} select={onSample}/>}
+    </div>}
   </div>
 }

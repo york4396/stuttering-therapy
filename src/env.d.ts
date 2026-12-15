@@ -22,6 +22,9 @@ interface Window {
     silence: () => void
     transcribe: (token: number, slot: number) => void
     forget: (slot: number) => void
+    monitor?: (token:number, delay:number)=>void
+    sampleRate?: (slot:number)=>number
+    sampleChunk?: (slot:number, offset:number)=>string
     record: (token: number, slot: number) => void
     stop: (token: number) => void
     replay: (token: number, slot: number) => void

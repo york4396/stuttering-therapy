@@ -1,3 +1,6 @@
+import { Compare, Playback } from './Samples'
+import { PathHome } from './Stages'
+import type { Stage } from './path'
 import { rhythms } from './phrasing'
 import { useState } from 'react'
 import {
@@ -5,7 +8,7 @@ import {
   SlidersHorizontal, ArrowUpRight, Trash2, BookOpen, Lightbulb, Download, Sprout, CircleCheck,
 } from 'lucide-react'
 import { defaultPlan, exercises, historyLesson, sources, tips, materialCount } from './content'
-import { dateText, dayKey, downloadEntries, duration, localDate, pad, planLength, totalTime, weekDays, weekday, type Entry, type Settings } from './data'
+import { entryTitle, dateText, dayKey, downloadEntries, duration, localDate, pad, planLength, totalTime, weekDays, weekday, type Entry, type Settings } from './data'
 import { Art, Modal, Time } from './ui'
 import { dailyCount, dayIndex } from './materials'
 import { MaterialPicker } from './MaterialPicker'
@@ -13,10 +16,10 @@ import { MaterialPicker } from './MaterialPicker'
 type Start = (lessons: string[], index?: number) => void
 type Close = { close: () => void }
 
-export function Home({ now, records, plan, start, edit, goToHistory }: {
-  now: Date; records: Entry[]; plan: string[]; start: Start; edit: () => void; goToHistory: () => void
+export function Home({ stage,openStage,now, records, plan, start, edit, goToHistory }: {
+  stage:Stage; openStage:(n:Stage)=>void; now: Date; records: Entry[]; plan: string[]; start: Start; edit: () => void; goToHistory: () => void
 }) {
-  const done = records.filter(entry => entry.date === dayKey(now)).map(entry => entry.lesson)
+  const done = records.filter(entry => entry.stage===undefined && entry.date === dayKey(now)).map(entry => entry.lesson)
   const remaining = plan.filter(id => !done.includes(id))
   const finished = remaining.length === 0
   const count = plan.length - remaining.length
@@ -41,6 +44,7 @@ export function Home({ now, records, plan, start, edit, goToHistory }: {
         </button>
       </div>
     </section>
+    <PathHome stage={stage} start={openStage} records={records}/>
     <div className="dashboard">
       <section className="today-plan">
         <div className="spread plan-heading">
@@ -125,10 +129,11 @@ export function Library({ start }: { start: Start }) {
 }
 
 export function History({ now, records, remove, practice }: {
-  now: Date; records: Entry[]; remove: (id: string) => void; practice: () => void
+  now: Date; records: Entry[]; remove: (id: string) => Promise<void>; practice: () => void
 }) {
   const [offset, setOffset] = useState(0)
   const [all, setAll] = useState(false)
+  const [removing,setRemoving]=useState(false)
   const [deleting, setDeleting] = useState<Entry>()
   const days = weekDays(now,offset)
   const filtered = all ? records : records.filter(e => e.date >= dayKey(days[0]) && e.date <= dayKey(days[6]))
@@ -138,6 +143,7 @@ export function History({ now, records, remove, practice }: {
       <button className="text-button" disabled={!records.length} onClick={() => downloadEntries(records)}><Download size={17}/>导出全部</button>
     </div>
     <p>看看练过哪些内容，回顾当时想说的话。</p>
+    <Compare records={records}/>
     <div className="history-filter spread">
       <div className="pills">
         <button onClick={() => { setAll(false); setOffset(0) }} aria-pressed={!all}>按周查看</button>
@@ -162,10 +168,12 @@ export function History({ now, records, remove, practice }: {
         return <div className="card entry" key={e.id}>
           <Art index={historyLesson(e.lesson).art}/>
           <div className="entry-copy">
-            <h3>{historyLesson(e.lesson).name} <small>· {e.set}</small></h3>
+            <h3>{entryTitle(e)} <small>· {e.set}</small></h3>
             <div className="inline metadata">{pad(t.getHours())}:{pad(t.getMinutes())}<span className="time"><Clock3 size={15}/>{duration(e.seconds)}</span>
               {e.feeling && <span className="feeling">{e.feeling}</span>}
             </div>
+            {(e.expression||e.ease||e.challenge)&&<p className="small">{[e.expression,e.ease,e.challenge].filter(Boolean).join(' · ')}</p>}
+            {e.sample&&<Playback entry={e}/>}
             {e.note && <p>{e.note}</p>}
           </div>
           <button className="icon-btn" aria-label="删除这条记录" onClick={() => setDeleting(e)}><Trash2 size={18}/></button>
@@ -173,9 +181,14 @@ export function History({ now, records, remove, practice }: {
       })}
     </div>)}
     {deleting && <Modal title="删除这条记录？" close={() => setDeleting(undefined)}>
-      <p>这次「{historyLesson(deleting.lesson).name}」的时长和笔记将被移除，删除后无法恢复。</p>
+      <p>这次「{entryTitle(deleting)}」的时长、笔记和已选录音将被移除，删除后无法恢复。</p>
       <div className="actions"><button className="secondary" onClick={() => setDeleting(undefined)}>取消</button>
-        <button className="primary danger" onClick={() => { remove(deleting.id); setDeleting(undefined) }}>确认删除</button></div>
+        <button className="primary danger" disabled={removing} onClick={async () => {
+          setRemoving(true)
+          await remove(deleting.id)
+          setRemoving(false)
+          setDeleting(undefined)
+        }}>{removing?'删除中…':'确认删除'}</button></div>
     </Modal>}
   </section>
 }
@@ -210,11 +223,13 @@ export function Guide({ close }: Close) {
         <li><b>带到生活中。</b>先独自排练，再和信任的人试一试。准备好后，在真实场景中说出你想说的那句话。</li>
         <li><b>听听自己的感受。</b>可以记下“我说出了想要的口味”。隔几天回看，选择对你有用的练习。休息和缩短练习都可以。</li>
       </ol>
+      <h3>渐进练习</h3>
+      <p>从首页选择阶段。可以先用古文试着停顿，再看图或用关键词表达。对话中随时调整每组长度，逐渐收起提示。准备好后，再挑个日常小任务。阶段不设考核，随时可以重练。</p>
       <h3>每天练什么</h3>
       <p>按本机日期每天推荐一个生活场景，五项练习围绕它展开，{dailyCount} 天后循环。当天可以重复，也可以点「下一组」。在练习库里点「查找素材」可以按主题筛选或搜索，如“快递”“面试”。</p>
       <p>时间、地点、业务和号码都是模拟内容。可以换成家乡的说法，或编个名字、号码来练习，不必输入个人信息。</p>
       <h3>录音和回听</h3>
-      <p>每步可以单独录音、回听或重录。返回上一步可听该步录音，换组或离开练习时丢弃。练习时长从进入该项到结束计算，暂停和回顾时间不计入。</p>
+      <p>每步可以单独录音、回听或重录。返回上一步可听该步录音。只有主动选作对比并保存记录才会保留一段，导出的文字不含音频。练习时长从进入该项到结束计算，暂停和回顾时间不计入。</p>
       <h3>练习情景对话</h3>
       <p>选一个话题，先说自己的想法，想找灵感时点「给点思路」。{window.ManmanAudio ? '点「语音回答」，说完主动停止，检查并修改本机转写的文字。' : '可以直接打字或使用输入法的语音功能。'}{window.ManmanChat && '点「启用本机 AI 追问」下载模型。模型在手机上生成回复，可能重复或答错。'}对话内容不会写进练习记录。</p>
       <h3>什么时候寻求帮助</h3>
@@ -230,14 +245,15 @@ export function Guide({ close }: Close) {
 }
 
 export function Preferences({ close, value, change, clear, hasRecords }: Close & {
-  value: Settings; change: (v: Settings) => void; clear: () => void; hasRecords: boolean
+  value: Settings; change: (v: Settings) => void; clear: () => Promise<void>; hasRecords: boolean
 }) {
+  const [clearing,setClearing]=useState(false)
   const [confirming,setConfirming] = useState(false)
   if (confirming) return <Modal title="清空全部练习记录？" close={() => setConfirming(false)}>
-    <p>所有练习时长、感受和笔记都会从本浏览器删除，无法恢复。可先到「练习记录」导出备份。</p>
+    <p>所有练习记录和已选录音都会从本机删除，无法恢复。可先导出文字记录，导出文件不含录音。</p>
     <div className="actions">
       <button className="secondary" onClick={() => setConfirming(false)}>取消</button>
-      <button className="primary danger" onClick={() => { clear(); close() }}>确认清空</button>
+      <button className="primary danger" disabled={clearing} onClick={async () => {setClearing(true);await clear();close()}}>{clearing?'清空中…':'确认清空'}</button>
     </div>
   </Modal>
   return <Modal title="设置" close={close}>
@@ -266,7 +282,7 @@ export function Preferences({ close, value, change, clear, hasRecords }: Close &
     </div>}
     <div className="preference"><h3>数据与隐私</h3>
       <p>{window.ManmanAndroid ? '计划和练习记录仅保存在本机应用内。卸载或清除应用数据可能导致记录丢失，建议定期导出。' : '计划和练习记录仅保存在当前浏览器，使用同一浏览器的人可能看到。清除网站数据、切换设备或使用无痕窗口可能导致记录丢失。'}</p>
-      <p>仅在你点击录音时请求麦克风权限。音频临时保留在内存，离开练习时丢弃，不上传。</p>
+      <p>仅在你点击录音时请求麦克风权限。录音默认临时保留。手动选作对比并保存的录音只在本机保存，删除对应记录可一并删除。</p>
       {window.ManmanChat && <p>语音识别和对话在手机上运行。下载模型会连接 Hugging Face，检查更新会连接 GitHub。</p>}
       <button className="text-button delete" disabled={!hasRecords} onClick={() => setConfirming(true)}><Trash2 size={16}/>清空练习记录</button>
     </div>
