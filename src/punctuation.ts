@@ -9,6 +9,7 @@ const questionWord = /怎么|怎样|如何|为什么|几点|几号|几楼|几路
 function ending(clause:string) {
   if(/[吗呢嘛]$|是不是|能不能|可不可以|行不行|有没有|要不要|好不好|对不对|方便不方便/u.test(clause))return '？'
   if(/不知道|不清楚|没想好|不确定|忘了|记不清|不管|无论|不论|没什么|不怎么样/u.test(clause))return '。'
+  if(/(?:什么名字|几个人|几位|几份|几分糖|谁一起|谁去|什么)(?:来着|啊|呀)?$/u.test(clause))return '？'
   if(questionWord.test(clause)||/(?:谁|什么|多大|多高|多贵|多晚)$/u.test(clause))return '？'
   return '。'
 }

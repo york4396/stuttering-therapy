@@ -62,5 +62,5 @@ const roles: Record<string,string> = {
   预约运动场:'运动场前台',参加志愿活动:'活动负责人',向游客介绍城市:'来玩的游客',
 }
 export function partner(title:string) {
-  return title + '。你的身份是' + (roles[title] ?? '和用户闲聊的朋友')
+  return '场景：' + title + '。你是' + (roles[title] ?? '和用户闲聊的朋友')
 }

@@ -1,4 +1,5 @@
 import { partner } from './materials/topics'
+import { modelHistory } from './chatContext'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeft, Check, ChevronDown, Download, RotateCw, Send } from 'lucide-react'
 import type { Material } from './materials'
@@ -121,8 +122,7 @@ export function Conversation({material,inactive,bindSample,onReview,onReading,in
       request.current={alternative,replace,fallback:question}
       setAction('reply')
       id.current=++serial
-      const role=partner(material.title).split('你的身份是').at(-1)
-      chat.reply(id.current,role+'|'+target+'|'+alternative,JSON.stringify(history.slice(-6)),text)
+      chat.reply(id.current,partner(material.title)+'|'+target+'|'+alternative,JSON.stringify(modelHistory(history,text)),text)
     }
   }
 
@@ -149,7 +149,7 @@ export function Conversation({material,inactive,bindSample,onReview,onReading,in
       {pending && <p className="theirs">正在思考…</p>}
     </div>
     {problem && <p className="chat-error" role="alert">{problem}</p>}
-    {ai&&round>0&&!pending&&<button className="text-button link" disabled={audioBusy} onClick={()=>send(true)}>{asksQuestion(lines.at(-2)?.text||'')?'换个回答':'换个问法'}</button>}
+    {ai&&round>0&&!pending&&<button className="text-button link" disabled={audioBusy} onClick={()=>send(true)}>{asksQuestion(lines.at(-1)?.text||'')?'换个问法':'换个回答'}</button>}
     <AudioTools {...bindSample(session+'-'+round,'第 '+(round+1)+' 轮回答')} key={session+'-'+round} slot={0}
       inactive={inactive} waiting={pending} onBusy={setAudioBusy}
       onText={text=>send(false,text)}/>

@@ -63,6 +63,14 @@ try {
     }
     if (direct) {
       window.ManmanAndroid.version=()=>'1.1.4'
+      window.ManmanChat={
+        status(){return 'ready'},
+        reply(id,scene,json,answer){
+          window.lastHistory=JSON.parse(json)
+          window.manmanChatEvent(id,'reply',window.lastHistory.length===1?'好的，放一点辣椒。':'记住了。')
+        },
+        leave(){},cancel(){},
+      }
       window.checks = 0
       window.ManmanUpdate = {start: () => window.checks++}
     }
@@ -167,6 +175,7 @@ try {
   assert.equal(await p.locator('.session-top').innerText(),'退出练习')
   assert.doesNotMatch(await p.locator('.material-details').innerText(),/\d\s*\/\s*\d/)
   await click('进入对话')
+  const opening=await p.locator('.theirs').innerText()
   assert.doesNotMatch(await p.locator('.material-details').innerText(),/\d\s*\/\s*\d/)
   assert.equal(await p.getByRole('button',{name:'给点思路'}).count(),0)
   assert.equal(await p.getByRole('button',{name:'练习选项'}).count(),0)
@@ -177,6 +186,12 @@ try {
     assert.equal(await p.locator('.mine').count(),i)
     assert.equal(await p.locator('.mine').last().innerText(),'加点辣椒。')
     assert.equal(await p.evaluate(()=>window.ear),ear)
+  }
+  if(expected) {
+    assert.deepEqual(await p.evaluate(()=>window.lastHistory),[
+      {mine:false,text:opening},{mine:true,text:'加点辣椒。'},{mine:false,text:'好的，放一点辣椒。'},
+    ])
+    assert.equal(await p.locator('.theirs').last().innerText(),'记住了。')
   }
   await click('返回朗读')
   assert.equal(await p.locator('.choose-material').innerText(),reading)

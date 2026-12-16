@@ -29,14 +29,19 @@ import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.net.URL;
 import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.regex.Pattern;
 
 import javax.net.ssl.HttpsURLConnection;
 
 /** Fixed model download only. Prompts, transcripts and replies stay in this process. */
 public final class LocalChat {
+    private static final Pattern CORRECTION = Pattern.compile("说错|更正|改成|改为|改到|换成|改一下|其实是|现在[多少]了|原来.+现在|不是.+是");
+    private static final Pattern LOOK_BACK = Pattern.compile("记得|刚才|刚刚|之前|前面|最后|现在|一共|总共|确认|核对|复述|总结|我.{0,10}[谁几哪什]");
     static final int PICK = 9;
     static final long SIZE = 343490560L;
     static final String HASH = "bf1aba9ce8d963124407353c6aa4cbf72eba78db21ae133de983eac672ce83e0";
@@ -198,22 +203,31 @@ public final class LocalChat {
                     }
                     if (!valid(id)) return;
                     String[] parts=scene.split("[|]",3);
-                    String focus=parts.length>1?parts[1]:"事情的细节";
+                    boolean question=parts.length>1 && "回答".equals(parts[1]);
                     int attempt=parts.length>2?Integer.parseInt(parts[2]):0;
-                    StringBuilder role=new StringBuilder("你是").append(parts[0]).append("。之前的对话仅供参考，别问重复的问题。");
+                    // Rebuild from the visible conversation each time. Regeneration,
+                    // WebView recreation and scene changes must not reuse stale turns.
                     JSONArray history = new JSONArray(json);
-                    for (int i=Math.max(0,history.length()-6);i<history.length();i++){
-                        JSONObject m=history.getJSONObject(i);
-                        String text=m.getString("text").replaceAll("[<>]","");
-                        role.append(m.getBoolean("mine")?"对方：":"你：")
-                            .append(text.substring(Math.max(0,text.length()-96))).append("\n");
+                    List<Message> messages = new ArrayList<>();
+                    String correction="";
+                    for (int i=0; i<history.length(); i++) {
+                        JSONObject line=history.getJSONObject(i);
+                        String text=line.getString("text").replaceAll("[<>]","");
+                        boolean mine=line.getBoolean("mine");
+                        messages.add(mine ? Message.Companion.user(text) : Message.Companion.model(text));
+                        if (mine && !text.endsWith("？") && !text.endsWith("?") && CORRECTION.matcher(text).find()) correction=text;
                     }
-                    String input=answer.replaceAll("[<>]","");
-                    String prompt=focus.equals("回答")
-                        ? "你是"+parts[0]+"。请简短回答："+input
-                        : "和你聊天的人说：“"+input+"”。请你用一句自然的中文反问对方，想知道"+focus+"。只输出问句。";
-                    ConversationConfig config = new ConversationConfig(Contents.Companion.of(role.toString()),Collections.emptyList(),
-                        Collections.emptyList(),new SamplerConfig(20,0.85,0.42,16 + history.length()/2 + attempt),false,Collections.emptyList(),
+                    String role=parts[0]+(question
+                        ? "。和我用中文口语聊天，记住前文，以最新说法为准。"
+                        : "。结合前面的对话，用一两句简短的中文口语接着聊。记住对方说过的细节，改口时以最新说法为准。对方提问就直接回答，否则接着当前话题聊，不要重复提问。");
+                    String prompt=answer.replaceAll("[<>]","")+(question ? "（根据前面的对话直接回答，不要反问。）" : "");
+                    // For a recall question, highlight the speaker's own correction.
+                    // Never promote a model guess or a preset question to a user fact.
+                    if (question && !correction.isEmpty() && correction.length()<=100 && LOOK_BACK.matcher(answer).find()) {
+                        prompt="我的最新要求是：“"+correction+"”，"+prompt;
+                    }
+                    ConversationConfig config = new ConversationConfig(Contents.Companion.of(role),messages,
+                        Collections.emptyList(),new SamplerConfig(20,0.85,question?0.30:0.42,16 + history.length()/2 + attempt),false,Collections.emptyList(),
                         Collections.singletonMap("enable_thinking",false),null,false,96);
                     try (Conversation conversation = engine.createConversation(config)) {
                         running = conversation;

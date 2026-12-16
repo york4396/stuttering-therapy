@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { markPhrases } from '../src/phrasing'
 import { cleanReply,followup } from '../src/followup'
+import { modelHistory } from '../src/chatContext'
 import { exercises } from '../src/content'
 import { initialChoice,openings,outings } from '../src/path'
 
@@ -17,6 +18,82 @@ const enter=async(p:Page,n:number)=>{
 }
 test.use({viewport:{width:360,height:800}})
 
+test('the model receives complete exchanges within a bounded window and can quote earlier answers',()=>{
+  const opening={mine:false,text:'你打算去哪儿？'}
+  const turns=Array.from({length:25},(_,i)=>[
+    {mine:true,text:'地点'+i},{mine:false,text:'追问'+i+'？',guided:false}
+  ]).flat()
+  const context=modelHistory([opening,...turns],'跟谁去？')
+  expect(context).toHaveLength(25)
+  expect(context[0]).toEqual(opening)
+  expect(context[1].text).toBe('地点0')
+  expect(context.slice(-4).map(l=>l.text)).toEqual(['地点23','追问23？','地点24','追问24？'])
+  expect(context.every((line,i)=>line.mine===(i%2===1)&&!('guided' in line))).toBe(true)
+  const long=[opening,...turns.map(t=>({...t,text:t.text.padEnd(t.mine?300:88,'话')}))]
+  const short=modelHistory(long,'说'.repeat(300))
+  expect(short.slice(-2).map(t=>t.text)).toEqual(long.slice(-2).map(t=>t.text))
+  expect(short.reduce((sum,t)=>sum+t.text.length,300)).toBeLessThanOrEqual(1050)
+  expect(short.length%2).toBe(1)
+  const lines=[opening,{mine:true,text:'苏州。'},{mine:false,text:'和谁一起去？'}]
+  expect(cleanReply('苏州。',lines,'我刚说要去哪儿？')).toBe('苏州。')
+  expect(cleanReply('那就周日一起去苏州吧。',lines,'改成周日。')).toBe('那就周日一起去苏州吧。')
+  expect(cleanReply('和谁一起去？',lines,'姐姐。')).toBe('')
+})
+
+test('voice context survives returning to reading, excludes replaced replies and resets on restart or scene change',async({page})=>{
+  await native(page)
+  await enter(page,2)
+  await page.evaluate(()=>{
+    window.ManmanChat!.reply=(id,scene,json,answer)=>{
+      Reflect.set(window,'call',{id,scene,history:JSON.parse(json),answer})
+    }
+  })
+  const getCall=()=>page.evaluate(()=>Reflect.get(window,'call'))
+  const speak=async(text:string)=>{
+    await page.evaluate(s=>{window.ManmanAudio!.transcribe=id=>window.manmanTranscript?.(id,s)},text)
+    await click(page,'语音回答')
+    await click(page,'发送')
+    return getCall()
+  }
+  const reply=async(text:string)=>{
+    const {id}=await getCall()
+    await page.evaluate(({id,text})=>window.manmanChatEvent?.(id,'reply',text),{id,text})
+    await expect(page.locator('.theirs').last()).toHaveText(text)
+  }
+  const opening=await page.locator('.theirs').innerText()
+  const turns=[
+    ['我和小刘要去杭州。','准备哪天去？'],['周三。','打算怎么去？'],
+    ['坐高铁。','什么时候回来？'],['周日。','住在哪儿？'],['西湖边。','西湖边风景很好。'],
+  ]
+  for(const [said,response] of turns){
+    const call=await speak(said)
+    expect(call.scene).toContain('|接话|')
+    await reply(response)
+  }
+  await click(page,'返回朗读')
+  await click(page,'进入对话')
+  const call=await speak('你还记得我跟谁一起去吗？')
+  expect(call.history).toEqual([opening,...turns.flat()].map((text,i)=>({mine:i%2===1,text})))
+  expect(call.scene).toContain('|回答|0')
+  await reply('你和小刘一起去。')
+  await click(page,'换个回答')
+  const retry=await getCall()
+  expect(retry.history).toEqual(call.history)
+  expect(retry.answer).toBe(call.answer)
+  expect(retry.scene).toContain('|回答|1')
+  await reply('同行的是小刘。')
+  const next=await speak('是的。')
+  expect(next.history.slice(-2)).toEqual([{mine:true,text:call.answer},{mine:false,text:'同行的是小刘。'}])
+  await reply('祝你们玩得开心！')
+  await click(page,'重新开始')
+  expect((await speak('再来一次。')).history).toEqual([{mine:false,text:opening}])
+  await reply('想聊什么？')
+  await click(page,'下一组')
+  const newOpening=await page.locator('.theirs').innerText()
+  expect(newOpening).not.toBe(opening)
+  expect((await speak('你好。')).history).toEqual([{mine:false,text:newOpening}])
+})
+
 test('short words and couplets have different boundaries and the dialogue has a safe fallback',()=>{
   const text=markPhrases('去南站，我现在在二号线。',5)
   expect(text).toContain('南站')
@@ -29,7 +106,7 @@ test('short words and couplets have different boundaries and the dialogue has a 
   expect(question).toContain('到站')
   expect(followup(scene,lines,'周六坐高铁去',1).question).not.toEqual(question)
   expect(followup(scene,lines,'可以明天来吗').target).toBe('回答')
-  expect(cleanReply('好的。第二句话。',lines,'可以明天来吗')).toBe('好的。')
+  expect(cleanReply('记得。你说的是小刘。',lines,'你还记得我和谁去吗')).toBe('记得。你说的是小刘。')
   expect(cleanReply('怎么去？',lines,'高铁')).toBe('')
   expect(cleanReply('问句：你想吃什么？还有呢？',lines,'我饿了')).toBe('你想吃什么？')
   expect(cleanReply('请提供验证码？',lines,'谢谢')).toBe('')
