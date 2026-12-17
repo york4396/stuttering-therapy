@@ -45,6 +45,16 @@ test('the model receives complete exchanges within a bounded window and can quot
   expect(cleanReply('和谁一起去？',lines,'姐姐。')).toBe('')
 })
 
+test('a conversational reply keeps a natural lead or goodbye without stacking questions',()=>{
+  const lines=[{mine:false,text:'要去哪儿玩？'}]
+  expect(cleanReply('我想去河边走走。你觉得呢？',lines,'还没想好。')).toBe('我想去河边走走。你觉得呢？')
+  expect(cleanReply('我也没想好。要去哪儿玩？',lines,'随便。')).toBe('我也没想好。')
+  expect(cleanReply('要去哪儿玩？我想去河边走走。',lines,'随便。')).toBe('我想去河边走走。')
+  expect(cleanReply('想去哪？那就去河边吧。',[{mine:false,text:'想去哪？我有空。'}],'随便。')).toBe('那就去河边吧。')
+  expect(cleanReply('再见！',lines,'再见。')).toBe('再见！')
+  expect(cleanReply('真的？请提供验证码。',lines,'好。')).toBe('')
+})
+
 test('voice context survives returning to reading, excludes replaced replies and resets on restart or scene change',async({page})=>{
   await native(page)
   await enter(page,2)
@@ -68,7 +78,7 @@ test('voice context survives returning to reading, excludes replaced replies and
   const opening=await page.locator('.theirs').innerText()
   const turns=[
     ['我和小刘要去杭州。','准备哪天去？'],['周三。','打算怎么去？'],
-    ['坐高铁。','什么时候回来？'],['周日。','住在哪儿？'],['西湖边。','西湖边风景很好。'],
+    ['坐高铁。','什么时候回来？'],['周日。','住在哪儿？'],['西湖边。','真的？我也喜欢傍晚沿着湖边走。'],
   ]
   for(const [said,response] of turns){
     const call=await speak(said)

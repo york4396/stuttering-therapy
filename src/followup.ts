@@ -49,16 +49,22 @@ export function followup(material:Material,lines:Line[],input:string,alternative
   return {question}
 }
 
-// Replies are for conversation only. An invalid or looping generation gets a labelled prompt.
+const questionEnd=/[?？]$/
+const sentences=(text:string)=>text.split(/(?<=[。！？!?])/).map(s=>s.trim()).filter(normalize)
+
+// Drop duplicate questions without losing the comment before or after one.
 export function cleanReply(value:string,lines:Line[],answer:string) {
-  const replying=asksQuestion(answer)
-  const sentences=value.trim().replace(/^(?:问句|回复|回答|答案|追问|问题|助手|我问|你问|店员|摊主|对方|朋友)[：:]\s*/,'')
-    .replace(/^[“「"]|[”」"]$/g,'').split(/(?<=[。！？!?])/)
-  const first=sentences[0].trim()
-  const text=/[?？]$/.test(first)?first:sentences.slice(0,2).join('').trim()
-  if(text.length>180||!text||/银行卡|验证码|身份证/.test(text))return ''
-  // A valid answer can quote something the speaker said several turns ago.
-  if(!normalize(text)||normalize(text)===normalize(answer))return ''
-  if((!replying||/[?？]/.test(text))&&repeated(text,lines.filter(line=>!line.mine)))return ''
-  return text
+  const reply=value.trim().replace(/^(?:问句|回复|回答|答案|追问|问题|助手|我问|你问|店员|摊主|对方|朋友)[：:]\s*/,'')
+    .replace(/^[“「"]|[”」"]$/g,'')
+  const previous=lines.filter(line=>!line.mine).flatMap(line=>
+    sentences(line.text).filter(s=>questionEnd.test(s)).map(text=>({mine:false,text})))
+  let asked=false
+  const text=sentences(reply).slice(0,2).filter(sentence=>{
+    // Short statements can legitimately echo the speaker, especially when saying goodbye.
+    if(!questionEnd.test(sentence))return true
+    if(asked||normalize(sentence)===normalize(answer)||repeated(sentence,previous))return false
+    asked=true
+    return true
+  }).join('')
+  return text.length>180||/银行卡|验证码|身份证/.test(text)?'':text
 }

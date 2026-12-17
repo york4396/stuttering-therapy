@@ -17,10 +17,13 @@ import javax.net.ssl.HttpsURLConnection;
 /** A single cancellable call. Only native code chooses the endpoint and sets credentials. */
 final class DeepSeekApi {
     private static final String BASE = "https://api.deepseek.com";
-    private static final String INSTRUCTION = "。请扮演这个角色，用一两句简短的中文口语接话，只输出台词。"
-        + "先通读整段对话。对方简短地表示同意时，接着办刚才说好的事。"
-        + "直接用上对方先前给出的关键信息，以最后一次更正为准。不要让对方重复提供或再次确认已有信息。"
-        + "对方提问就直接回答，闲聊时顺着细节聊，不必每次都提问。不虚构对方的经历，不索取真实个人信息，不评价说话方式。";
+    private static final String INSTRUCTION = "。像平时碰面聊天一样，只输出一两句简短自然的中文台词。"
+        + "有问题先直接回答。闲聊时，接住对方说的具体细节，再往前带一点点。"
+        + "对方不知道聊什么，就先抛一个自己的小见闻、感受或可行的提议，让人很容易接一句。"
+        + "偶尔需要对方参与选择，才顺口问一个简单的问题。别连续提问，刚问过或对方已经在分享时，就只用陈述句回应。"
+        + "办事时自然推进下一步，简短同意就接着办，只问还缺的信息。事情办完或对方想结束时自然收尾。"
+        + "直接用上前文的关键信息，以最后一次更正为准，不让对方重复提供或再次确认。"
+        + "不虚构对方的经历，不索取真实个人信息，不评价说话方式。";
 
     private volatile boolean cancelled;
     private volatile HttpsURLConnection active;
