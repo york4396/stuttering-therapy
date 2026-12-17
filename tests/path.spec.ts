@@ -20,20 +20,25 @@ test.use({viewport:{width:360,height:800}})
 
 test('the model receives complete exchanges within a bounded window and can quote earlier answers',()=>{
   const opening={mine:false,text:'你打算去哪儿？'}
-  const turns=Array.from({length:25},(_,i)=>[
-    {mine:true,text:'地点'+i},{mine:false,text:'追问'+i+'？',guided:false}
+  const turns=Array.from({length:110},(_,i)=>[
+    {mine:true,text:'地点'+i,online:true},{mine:false,text:'追问'+i+'？',guided:false}
   ]).flat()
-  const context=modelHistory([opening,...turns],'跟谁去？')
-  expect(context).toHaveLength(25)
+  const context=modelHistory([opening,...turns.slice(0,50)])
+  expect(context).toHaveLength(51)
   expect(context[0]).toEqual(opening)
   expect(context[1].text).toBe('地点0')
   expect(context.slice(-4).map(l=>l.text)).toEqual(['地点23','追问23？','地点24','追问24？'])
-  expect(context.every((line,i)=>line.mine===(i%2===1)&&!('guided' in line))).toBe(true)
-  const long=[opening,...turns.map(t=>({...t,text:t.text.padEnd(t.mine?300:88,'话')}))]
-  const short=modelHistory(long,'说'.repeat(300))
-  expect(short.slice(-2).map(t=>t.text)).toEqual(long.slice(-2).map(t=>t.text))
-  expect(short.reduce((sum,t)=>sum+t.text.length,300)).toBeLessThanOrEqual(1050)
-  expect(short.length%2).toBe(1)
+  expect(context.every((line,i)=>line.mine===(i%2===1)&&!('guided' in line)&&!('online' in line))).toBe(true)
+  const long=modelHistory([opening,...turns])
+  expect(long).toHaveLength(201)
+  expect(long[1].text).toBe('地点10')
+  expect(long.at(-1)?.text).toBe('追问109？')
+  expect(modelHistory([opening,
+    {mine:true,text:'升级前的私密内容'},{mine:false,text:'早期回答'},
+    {mine:true,text:'离线练习',online:false},{mine:false,text:'预设'},
+    {mine:true,text:'中断的提问',online:true},{mine:false,text:'引导',guided:true},
+    ...turns.slice(0,2),
+  ])).toEqual([opening,{mine:true,text:'地点0'},{mine:false,text:'追问0？'}])
   const lines=[opening,{mine:true,text:'苏州。'},{mine:false,text:'和谁一起去？'}]
   expect(cleanReply('苏州。',lines,'我刚说要去哪儿？')).toBe('苏州。')
   expect(cleanReply('那就周日一起去苏州吧。',lines,'改成周日。')).toBe('那就周日一起去苏州吧。')
@@ -44,8 +49,8 @@ test('voice context survives returning to reading, excludes replaced replies and
   await native(page)
   await enter(page,2)
   await page.evaluate(()=>{
-    window.ManmanChat!.reply=(id,scene,json,answer)=>{
-      Reflect.set(window,'call',{id,scene,history:JSON.parse(json),answer})
+    window.ManmanChat!.reply=(id,scene,json,answer,alternative)=>{
+      Reflect.set(window,'call',{id,scene,history:JSON.parse(json),answer,alternative})
     }
   })
   const getCall=()=>page.evaluate(()=>Reflect.get(window,'call'))
@@ -67,20 +72,21 @@ test('voice context survives returning to reading, excludes replaced replies and
   ]
   for(const [said,response] of turns){
     const call=await speak(said)
-    expect(call.scene).toContain('|接话|')
+    expect(call.scene).toContain('你是')
     await reply(response)
   }
   await click(page,'返回朗读')
   await click(page,'进入对话')
   const call=await speak('你还记得我跟谁一起去吗？')
   expect(call.history).toEqual([opening,...turns.flat()].map((text,i)=>({mine:i%2===1,text})))
-  expect(call.scene).toContain('|回答|0')
+  expect(call.alternative).toBe(false)
   await reply('你和小刘一起去。')
   await click(page,'换个回答')
   const retry=await getCall()
   expect(retry.history).toEqual(call.history)
   expect(retry.answer).toBe(call.answer)
-  expect(retry.scene).toContain('|回答|1')
+  expect(retry.scene).toEqual(call.scene)
+  expect(retry.alternative).toBe(true)
   await reply('同行的是小刘。')
   const next=await speak('是的。')
   expect(next.history.slice(-2)).toEqual([{mine:true,text:call.answer},{mine:false,text:'同行的是小刘。'}])
@@ -105,7 +111,6 @@ test('short words and couplets have different boundaries and the dialogue has a 
   const {question}=followup(scene,lines,'周六坐高铁去')
   expect(question).toContain('到站')
   expect(followup(scene,lines,'周六坐高铁去',1).question).not.toEqual(question)
-  expect(followup(scene,lines,'可以明天来吗').target).toBe('回答')
   expect(cleanReply('记得。你说的是小刘。',lines,'你还记得我和谁去吗')).toBe('记得。你说的是小刘。')
   expect(cleanReply('怎么去？',lines,'高铁')).toBe('')
   expect(cleanReply('问句：你想吃什么？还有呢？',lines,'我饿了')).toBe('你想吃什么？')
@@ -233,7 +238,7 @@ async function native(page:Page) {
           Reflect.set(window,'scene',scene)
           window.manmanChatEvent?.(id,'reply',['你要几点到？','在哪一站上车？','好，明天见！'][attempt++]||'')
         },
-        leave(){},cancel(){},
+        cancel(){},
       },
     })
   })
@@ -256,7 +261,7 @@ test('tap send to transcribe once, regenerate and correct the answer in the next
   await page.evaluate(()=>{window.ManmanAudio!.transcribe=(id:number)=>window.manmanTranscript?.(id,'能不能改到明天？')})
   await click(page,'语音回答')
   await click(page,'发送')
-  expect(await page.evaluate(()=>Reflect.get(window,'scene'))).toContain('|回答')
+  expect(await page.evaluate(()=>Reflect.get(window,'scene'))).toContain('场景')
   await expect(page.locator('.mine')).toHaveText(['我想去南站。','能不能改到明天？'])
   await expect(page.locator('.theirs').last()).toHaveText('好，明天见！')
   await expect(page.getByLabel('我的回答')).toHaveCount(0)
@@ -558,4 +563,124 @@ test('changing to a different passage clears the previous topic and standalone d
   await expect(button(page,'给点思路')).toHaveCount(0)
   await expect(button(page,'返回朗读')).toHaveCount(0)
   await expect(button(page,'暂停')).toHaveCount(0)
+})
+
+test('an offline turn or interrupted send is never uploaded on activation, retry or restore',async({page})=>{
+  await native(page)
+  await page.evaluate(()=>{
+    const chat=window.ManmanChat!
+    const requests:unknown[]=[]
+    Reflect.set(window,'requests',requests)
+    chat.status=()=>'missing'
+    chat.configure=()=>{
+      chat.status=()=>'ready'
+      window.dispatchEvent(new Event('manman-key-changed'))
+    }
+    chat.reply=(id,scene,json,answer,alternative)=>{
+      requests.push({scene,history:JSON.parse(json),answer,alternative})
+      if(requests.length===1)window.manmanChatEvent?.(id,'error','连接不上 DeepSeek，请检查网络后重试。')
+      else if(requests.length===3)Reflect.set(window,'stale',id)
+      else window.manmanChatEvent?.(id,'reply',requests.length===2?'好，改到明天。':'好的，路上小心。')
+    }
+  })
+  const requests=()=>page.evaluate(()=>Reflect.get(window,'requests'))
+  const send=async(text:string)=>{
+    await page.evaluate(s=>{window.ManmanAudio!.transcribe=id=>window.manmanTranscript?.(id,s)},text)
+    await click(page,'语音回答')
+    await click(page,'发送')
+  }
+  await enter(page,2)
+  const opening=await page.locator('.theirs').innerText()
+  await send('仅在本机练习')
+  await click(page,'配置在线 AI')
+  expect(await requests()).toHaveLength(0)
+  await expect(button(page,'换个问法')).toHaveCount(0)
+  await send('改到明天')
+  await expect(page.getByRole('alert')).toContainText('检查网络')
+  await expect(page.locator('.theirs').last()).toContainText('话题引导')
+  await click(page,'重试回复')
+  const [first,second]=await requests()
+  expect(first).toEqual(second)
+  expect(first.history).toEqual([{mine:false,text:opening}])
+  await expect(page.locator('.mine')).toHaveCount(2)
+  await expect(page.locator('.theirs').last()).toHaveText('好，改到明天。')
+  await send('这一句想取消')
+  await click(page,'取消回复')
+  await page.evaluate(()=>window.manmanChatEvent?.(Reflect.get(window,'stale'),'reply','迟到的回答'))
+  await expect(page.locator('.chat-log')).not.toContainText('迟到的回答')
+  await click(page,'改用预设')
+  await send('这句也只在本机练习')
+  expect(await requests()).toHaveLength(3)
+  await click(page,'启用在线 AI')
+  await send('再见')
+  const last=(await requests()).at(-1)
+  expect(last.history).toEqual([{mine:false,text:opening},{mine:true,text:'改到明天。'},{mine:false,text:'好，改到明天。'}])
+  await page.reload()
+  await expect(page.locator('.mine')).toHaveCount(5)
+  await expect(page.locator('.theirs').last()).toHaveText('好的，路上小心。')
+})
+
+test('settings only sees native key status and configuration survives re-opening the page',async({page})=>{
+  await page.addInitScript(()=>{
+    window.ManmanChat={
+      status:()=>sessionStorage.getItem('mock-key-present')?'ready':'missing',
+      configure(){
+        if(this.status()==='ready')sessionStorage.removeItem('mock-key-present')
+        else sessionStorage.setItem('mock-key-present','1')
+        window.dispatchEvent(new Event('manman-key-changed'))
+      },
+      reply(){throw Error('setup must not generate a chat reply')},cancel(){},
+    }
+  })
+  await page.goto('/')
+  await click(page,'设置')
+  await expect(page.locator('.ai-settings')).toContainText('未配置')
+  await expect(page.getByRole('link',{name:'获取密钥'})).toHaveAttribute('href','https://platform.deepseek.com/api_keys')
+  await click(page,'配置密钥')
+  await expect(page.locator('.ai-settings')).toContainText('已配置')
+  await expect(page.locator('input[type=password]')).toHaveCount(0)
+  await page.reload()
+  await click(page,'设置')
+  await expect(button(page,'管理密钥')).toBeVisible()
+  await click(page,'完成')
+  await enter(page,2)
+  await expect(page.locator('.conversation-heading')).toContainText('DeepSeek')
+  await click(page,'退出练习')
+  await click(page,'放弃并退出')
+  await click(page,'设置')
+  await click(page,'管理密钥')
+  await expect(button(page,'配置密钥')).toBeVisible()
+})
+
+test('parcel pickup sends only the actual conversation, including the assistant reply before a short yes',async({page})=>{
+  await native(page)
+  await click(page,'练习库')
+  await click(page,'查找素材')
+  await page.getByLabel('筛选练习').selectOption('dialogue')
+  await page.getByLabel('搜索素材').fill('快递驿站取件')
+  await page.locator('.material-list button').click()
+  const opening='取件码是多少？'
+  const first='取件码是三杠一八。'
+  const reply='三杠一八，您要我帮忙拿到柜台吗？'
+  await expect(page.locator('.theirs')).toHaveText(opening)
+  await page.evaluate(({first,reply})=>{
+    const requests:unknown[]=[]
+    Reflect.set(window,'requests',requests)
+    window.ManmanAudio!.transcribe=id=>window.manmanTranscript?.(id,requests.length?'是的。':first)
+    window.ManmanChat!.reply=(id,scene,json,answer)=>{
+      requests.push({scene,history:JSON.parse(json),answer})
+      window.manmanChatEvent?.(id,'reply',requests.length===1?reply:'好的，稍等一下。')
+    }
+  },{first,reply})
+  for(let i=0;i<2;i++){
+    await click(page,'语音回答')
+    await click(page,'发送')
+  }
+  const requests=await page.evaluate(()=>Reflect.get(window,'requests'))
+  const scene=expect.stringContaining('快递驿站取件')
+  const start={mine:false,text:opening}
+  expect(requests).toEqual([
+    {scene,history:[start],answer:first},
+    {scene,history:[start,{mine:true,text:first},{mine:false,text:reply}],answer:'是的。'},
+  ])
 })

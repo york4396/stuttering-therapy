@@ -1,0 +1,151 @@
+package local.manmanshuo.practice;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InterruptedIOException;
+import java.io.OutputStream;
+import java.net.SocketTimeoutException;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import javax.net.ssl.HttpsURLConnection;
+
+/** A single cancellable call. Only native code chooses the endpoint and sets credentials. */
+final class DeepSeekApi {
+    private static final String BASE = "https://api.deepseek.com";
+    private static final String INSTRUCTION = "。请扮演这个角色，用一两句简短的中文口语接话，只输出台词。"
+        + "先通读整段对话。对方简短地表示同意时，接着办刚才说好的事。"
+        + "直接用上对方先前给出的关键信息，以最后一次更正为准。不要让对方重复提供或再次确认已有信息。"
+        + "对方提问就直接回答，闲聊时顺着细节聊，不必每次都提问。不虚构对方的经历，不索取真实个人信息，不评价说话方式。";
+
+    private volatile boolean cancelled;
+    private volatile HttpsURLConnection active;
+
+    static boolean validKey(String key) {
+        return key != null && key.matches("sk-[A-Za-z0-9_-]{12,250}");
+    }
+
+    private static JSONObject message(String role, String text) throws JSONException {
+        return new JSONObject().put("role",role).put("content",text);
+    }
+
+    static JSONObject payload(String scene, String history, String answer, boolean alternative) throws JSONException {
+        if (scene == null || scene.length() > 180 || history == null || history.length() > 131072 ||
+                answer == null || answer.trim().isEmpty() || answer.length() > 1200) throw new JSONException("Invalid turn");
+        JSONArray lines = new JSONArray(history);
+        if (lines.length() % 2 != 1 || lines.length() > 201) throw new JSONException("Incomplete conversation");
+        String prompt = scene + INSTRUCTION + (alternative ? "请换一种自然的说法。" : "");
+        JSONArray messages = new JSONArray().put(message("system",prompt));
+        // The partner speaks first. Only forward plain speech, never the saved practice object.
+        for (int i=0; i<lines.length(); i++) {
+            JSONObject line = lines.getJSONObject(i);
+            boolean mine = i%2 == 1;
+            String text = line.getString("text");
+            if (line.getBoolean("mine") != mine || text.trim().isEmpty() || text.length() > 1200)
+                throw new JSONException("Invalid history");
+            messages.put(message(mine ? "user" : "assistant",text));
+        }
+        messages.put(message("user",answer));
+        return new JSONObject().put("model","deepseek-flash").put("messages",messages)
+            .put("thinking",new JSONObject().put("type","disabled"))
+            .put("max_tokens",128).put("stream",false);
+    }
+
+    boolean available(String key) throws IOException, JSONException {
+        return request(key,null).getBoolean("is_available");
+    }
+
+    String reply(String key, JSONObject payload) throws IOException, JSONException {
+        JSONObject choice = request(key,payload).getJSONArray("choices").getJSONObject(0);
+        if (!"stop".equals(choice.optString("finish_reason"))) throw new JSONException("Incomplete reply");
+        JSONObject message = choice.getJSONObject("message");
+        Object value = message.opt("content");
+        if (!(value instanceof String) || !"assistant".equals(message.optString("role")) ||
+                ((String)value).trim().isEmpty()) throw new JSONException("No reply");
+        return ((String)value).trim();
+    }
+
+    static final class Rejected extends IOException {
+        final int status;
+        Rejected(int status) { this.status = status; }
+    }
+
+    // Do not expose raw network exceptions or API error bodies to the page.
+    static String problem(Exception error) {
+        if (error instanceof Rejected) {
+            switch (((Rejected)error).status) {
+                case 401: case 403: return "密钥无效或没有权限，请重新配置。";
+                case 402: return "DeepSeek 余额不足，充值后可重试。";
+                case 408: case 504: return "等待回复超时，请重试。";
+                case 429: case 503: return "DeepSeek 暂时繁忙，请稍后重试。";
+                default: return "DeepSeek 未能处理这次请求，请稍后重试。";
+            }
+        }
+        if (error instanceof SocketTimeoutException) return "连接超时，请重试。";
+        if (error instanceof IOException) return "连接不上 DeepSeek，请检查网络后重试。";
+        if (error instanceof JSONException) return "没有收到完整回复，请重试。";
+        return "无法读取密钥，请重新配置。";
+    }
+
+    interface Transport { HttpsURLConnection open(String address) throws IOException; }
+    private final Transport transport;
+
+    DeepSeekApi() { this(address -> (HttpsURLConnection)new URL(address).openConnection()); }
+    DeepSeekApi(Transport transport) { this.transport = transport; }
+
+    private void check() throws InterruptedIOException {
+        if (cancelled || Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
+    }
+
+    private JSONObject request(String key, JSONObject body) throws IOException, JSONException {
+        if (!validKey(key)) throw new Rejected(401);
+        check();
+        HttpsURLConnection net = transport.open(BASE + (body == null ? "/user/balance" : "/chat/completions"));
+        active = net;
+        try {
+            check();
+            net.setInstanceFollowRedirects(false);
+            net.setUseCaches(false);
+            net.setConnectTimeout(8000);
+            net.setReadTimeout(body == null ? 10000 : 22000);
+            net.setRequestProperty("Authorization","Bearer " + key);
+            net.setRequestProperty("Accept","application/json");
+            if (body != null) {
+                byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
+                net.setRequestMethod("POST");
+                net.setRequestProperty("Content-Type","application/json; charset=utf-8");
+                net.setDoOutput(true);
+                net.setFixedLengthStreamingMode(bytes.length);
+                check();
+                try (OutputStream out = net.getOutputStream()) { check(); out.write(bytes); }
+            }
+            check();
+            int code = net.getResponseCode();
+            if (code != 200) throw new Rejected(code);
+            try (InputStream in = net.getInputStream()) {
+                ByteArrayOutputStream data = new ByteArrayOutputStream();
+                byte[] buffer = new byte[4096];
+                int count;
+                while ((count = in.read(buffer)) != -1) {
+                    check();
+                    if (data.size()+count > 65536) throw new JSONException("Reply too large");
+                    data.write(buffer,0,count);
+                }
+                return new JSONObject(new String(data.toByteArray(),StandardCharsets.UTF_8));
+            }
+        } finally {
+            active = null;
+            net.disconnect();
+        }
+    }
+
+    void cancel() {
+        cancelled = true;
+        HttpsURLConnection net = active;
+        if (net != null) new Thread(net::disconnect,"cancel-chat").start();
+    }
+}

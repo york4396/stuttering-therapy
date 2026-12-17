@@ -6,11 +6,10 @@ interface Window {
     checkForUpdate: () => void
   }
   ManmanChat?: {
-    status: () => 'ready' | 'missing' | 'partial' | 'unsupported'
-    prepare: (id: number, fromFile: boolean) => void
-    reply: (id: number, scene: string, history: string, answer: string) => void
+    status: () => 'ready' | 'missing'
+    configure: () => void
+    reply: (id: number, scene: string, history: string, answer: string, alternative: boolean) => void
     cancel: () => void
-    leave: () => void
   }
   manmanChatEvent?: (id: number, state: string, text: string) => void
   ManmanUpdate?: { start: () => void }

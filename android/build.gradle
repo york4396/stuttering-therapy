@@ -51,7 +51,6 @@ android {
 dependencies {
     implementation files('../.android-build/voice/sherpa-onnx-static-link-onnxruntime-2.0.3.aar')
     implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.1.20'
-    directImplementation 'com.google.ai.edge.litertlm:litertlm-android:0.20.1'
     directImplementation 'androidx.core:core:1.2.0'
     playImplementation 'com.google.android.play:app-update:2.1.0'
     testImplementation 'junit:junit:4.13.2'
@@ -80,13 +79,3 @@ def prepareOffline = tasks.register('prepareOffline') {
     }
 }
 tasks.named('preBuild').configure { dependsOn prepareOffline }
-
-// Gradle runs on JDK 17. The LiteRT-LM Java API is published with Java 25 class files.
-// Use only its compiler for the direct variant, retaining the Android bytecode target.
-tasks.withType(JavaCompile).configureEach {
-    if (name.startsWith('compileDirect')) {
-        def compilerHome = System.getenv('MANMAN_JDK25') ?: '../.android-build/jdk25'
-        options.fork = true
-        options.forkOptions.executable = file(compilerHome + '/bin/javac').absolutePath
-    }
-}

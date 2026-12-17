@@ -1,7 +1,8 @@
 import { partner } from './materials/topics'
 import { modelHistory } from './chatContext'
+import { useChatKey } from './useChatKey'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowLeft, Check, ChevronDown, Download, RotateCw, Send } from 'lucide-react'
+import { ArrowLeft, Check, RotateCw, Send } from 'lucide-react'
 import type { Material } from './materials'
 import { AudioTools } from './AudioTools'
 
@@ -16,8 +17,8 @@ type Props = {
 export function Conversation({material,inactive,bindSample,onReview,onReading,initial,onProgress}:Props) {
   const chat = window.ManmanChat
   const request=useRef({alternative:0,replace:false,fallback:''})
-  const [availability,setAvailability] = useState(()=>chat?.status() ?? 'unsupported')
-  const [useAI,setAI] = useState(initial?.useAI ?? (availability==='ready'))
+  const ready=useChatKey()
+  const [useAI,setAI] = useState(initial?.useAI ?? true)
   const [lines,setLines] = useState<Line[]>(initial?.lines ?? [{mine:false,text:material.prompts[1]}])
   const [draft,setDraft] = useState(initial?.draft ?? '')
   const [editing,setEditing]=useState(!window.ManmanAudio && !!initial?.editing)
@@ -25,18 +26,14 @@ export function Conversation({material,inactive,bindSample,onReview,onReading,in
   const round=Math.floor(lines.length/2)
   const [session,reset] = useState(0)
   const [audioBusy,setAudioBusy] = useState(false)
-  const [action,setAction] = useState<''|'setup'|'reply'>('')
-  const [progress,setProgress] = useState(0)
+  const [pending,setPending] = useState(false)
   const [problem,setProblem] = useState('')
   const log = useRef<HTMLDivElement>(null)
   const review=useRef<HTMLTextAreaElement>(null)
   const id = useRef(0)
   const suggested = material.prompts[0] === material.title
-  const ready = availability === 'ready'
   const ai = useAI && ready
-  const pending = action === 'reply'
-  const setup = action === 'setup'
-  const [expanded,setExpanded] = useState(false)
+  const canRetry = ai && lines.at(-2)?.online===true
   useLayoutEffect(()=>{
     onProgress({lines,draft,editing,useAI})
   },[lines,draft,editing,useAI,onProgress])
@@ -55,14 +52,13 @@ export function Conversation({material,inactive,bindSample,onReview,onReading,in
   },[editing,draft,pending,inactive])
   useEffect(()=>{
     if (!chat) return
+    const resetProblem=()=>setProblem('')
+    window.addEventListener('manman-key-changed',resetProblem)
     window.manmanChatEvent = (token,state,value)=>{
       if (id.current !== token || !token) return
-      if (state==='progress') { setProgress(Number(value)); return }
       id.current = 0
-      setAction('')
-      setAvailability(chat.status())
+      setPending(false)
       if (state==='error') setProblem(value)
-      if (state==='ready') setAI(true)
       if (state==='reply') {
         const {fallback,replace}=request.current
         setLines(old=>{
@@ -73,8 +69,9 @@ export function Conversation({material,inactive,bindSample,onReview,onReading,in
     }
     return ()=>{
       id.current = 0
+      window.removeEventListener('manman-key-changed',resetProblem)
       delete window.manmanChatEvent
-      chat.leave()
+      chat.cancel()
     }
   },[chat])
   useEffect(()=>{
@@ -85,71 +82,58 @@ export function Conversation({material,inactive,bindSample,onReview,onReading,in
     if(!pending)return
     const timeout=setTimeout(()=>{
       if(id.current){cancel();setProblem('这次等得有点久。可以重试，或改用话题引导。')}
-    },45000)
+    },30000)
     return ()=>clearTimeout(timeout)
   },[pending])
   useEffect(()=>{if(inactive&&pending)cancel()},[inactive,pending])
   function cancel() {
     id.current = 0
     chat?.cancel()
-    setAction('')
-    setAvailability(chat?.status() ?? 'unsupported')
-  }
-  function prepare(fromFile:boolean) {
-    if (action || !chat) return
-    setAction('setup')
-    setProblem('')
-    setProgress(0)
-    id.current = ++serial
-    chat.prepare(id.current,fromFile)
+    setPending(false)
   }
   function send(replace=false,spoken?:string) {
     const text=replace?lines.at(-2)?.text||'':(spoken??draft).trim()
-    if(!text || (spoken===undefined && audioBusy) || pending || inactive)return
+    if(!text || (spoken===undefined && audioBusy) || id.current || pending || inactive || (replace&&!canRetry))return
     setProblem('')
     const alternative=replace?request.current.alternative+1:0
     const history=replace?lines.slice(0,-2):lines
-    const {target,question}=followup(material,history,text,alternative)
-    const generate=ai && chat && !setup && text.length<=300
+    const {question}=followup(material,history,text,alternative)
+    const generate=ai && chat && text.length<=1200
+    if(ai && !generate)setProblem('这段回答较长，已留在本机。可以分几次说。')
     if(!replace) {
       // Commit the utterance exactly once. The local question also covers
       // interruptions or a process restart before the model finishes.
       const fallback=!generate && round===0 && suggested ? material.prompts[3] : question
-      setLines(old=>[...old,{mine:true,text},{mine:false,text:fallback,guided:!!ai}])
+      setLines(old=>[...old,{mine:true,text,online:!!generate},{mine:false,text:fallback,guided:ai}])
       discardDraft()
     }
     if(generate) {
       request.current={alternative,replace,fallback:question}
-      setAction('reply')
+      setPending(true)
       id.current=++serial
-      chat.reply(id.current,partner(material.title)+'|'+target+'|'+alternative,JSON.stringify(modelHistory(history,text)),text)
+      chat.reply(id.current,partner(material.title),JSON.stringify(modelHistory(history)),text,replace&&!lines.at(-1)?.guided)
     }
   }
 
   return <div className="conversation">
     <div className="spread conversation-heading">
-      <span>{ai ? '本机 AI · 回复可能有误' : '预设引导'} · 第 {round+1} 轮</span>
-      {ready && (problem||!useAI) && <button className="text-button" disabled={!!action} onClick={()=>{setAI(!useAI); setProblem('')}}>{ai ? '改用话题引导' : '启用 AI 对话'}</button>}
-      {!ready && <span>{window.ManmanAudio ? '离线语音转文字' : '自主表达'}</span>}
+      <span>{ai ? '在线 AI · DeepSeek' : '预设引导'} · 第 {round+1} 轮</span>
+      {chat ? <button className="text-button link" disabled={pending||audioBusy} onClick={()=>{
+        setProblem('')
+        if(!ready){setAI(true);chat.configure()}
+        else setAI(!useAI)
+      }}>{ai?'改用预设':ready?'启用在线 AI':'配置在线 AI'}</button> :
+      <span>{window.ManmanAudio ? '离线语音转文字' : '自主表达'}</span>}
     </div>
-    {!ready && chat && availability!=='unsupported' && <details className="setup" open={expanded || setup || !!problem} onToggle={e=>setExpanded(e.currentTarget.open)}>
-      <summary>启用本机 AI 追问 <span>首次约 328 MB <ChevronDown size={14}/></span></summary>
-      <p>下载千问 Qwen3 0.6B 后，对方会接着你的话聊。模型只需下载一次，建议用 Wi-Fi。对话和录音不上传。</p>
-      {setup ? <>
-        <progress max="100" value={progress}/>
-        <div className="spread"><span>{progress===100 ? '正在校验文件' : '准备模型 · '+progress+'%'}</span><button className="text-button" onClick={cancel}>取消</button></div>
-      </> : <div className="inline">
-        <button className="secondary" onClick={()=>prepare(false)}><Download size={15}/>{availability==='partial' ? '继续下载' : '下载模型'}</button>
-        <button className="text-button" onClick={()=>prepare(true)}>导入模型文件</button>
-      </div>}
-      <p className="model-file">支持导入 Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm</p>
-    </details>}
     <div ref={log} role="log" aria-label="对话内容" className="chat-log">
       {(pending?lines.slice(0,-1):lines).map((line,i)=><p key={i} className={line.mine?'mine':'theirs'}>{line.guided&&<small>话题引导 · </small>}{line.text}</p>)}
       {pending && <p className="theirs">正在思考…</p>}
     </div>
     {problem && <p className="chat-error" role="alert">{problem}</p>}
-    {ai&&round>0&&!pending&&<button className="text-button link" disabled={audioBusy} onClick={()=>send(true)}>{asksQuestion(lines.at(-1)?.text||'')?'换个问法':'换个回答'}</button>}
+    {canRetry&&!pending&&<div className="inline">
+      <button className="text-button link" disabled={audioBusy} onClick={()=>send(true)}>{problem||lines.at(-1)?.guided?'重试回复':asksQuestion(lines.at(-1)?.text||'')?'换个问法':'换个回答'}</button>
+      {problem&&<button className="text-button" disabled={audioBusy} onClick={()=>chat?.configure()}>管理密钥</button>}
+    </div>}
     <AudioTools {...bindSample(session+'-'+round,'第 '+(round+1)+' 轮回答')} key={session+'-'+round} slot={0}
       inactive={inactive} waiting={pending} onBusy={setAudioBusy}
       onText={text=>send(false,text)}/>
@@ -161,18 +145,18 @@ export function Conversation({material,inactive,bindSample,onReview,onReading,in
         placeholder="写下想说的话，或用输入法语音输入" onChange={e=>setDraft(e.target.value)}/>
     </label>}
     {(!!round||editing||pending)&&<div className="spread send-row">
-      <button className="text-button" style={{visibility:round||draft?'visible':'hidden'}} disabled={!!action || audioBusy} onClick={()=>{
+      <button className="text-button" style={{visibility:round||draft?'visible':'hidden'}} disabled={pending || audioBusy} onClick={()=>{
         setLines([{mine:false,text:material.prompts[1]}]); discardDraft(); setProblem('')
         reset(s=>s+1)
-        chat?.leave()
+        chat?.cancel()
       }}><RotateCw size={14}/>重新开始</button>
       {pending ? <button className="secondary" onClick={cancel}>取消回复</button> : editing&&
-      <button className="primary" disabled={!draft.trim() || draft.length>300 || audioBusy || setup} onClick={()=>send()}>
+      <button className="primary" disabled={!draft.trim() || draft.length>300 || audioBusy} onClick={()=>send()}>
         {ai ? <><Send size={16}/>发送</> : <>继续聊<Check size={16}/></>}
       </button>}
     </div>}
     {onReview&&<div className="spread practice-bottom">
-      <button className="text-button back-to-reading" disabled={audioBusy||pending||setup} onClick={onReading}>
+      <button className="text-button back-to-reading" disabled={audioBusy||pending} onClick={onReading}>
         <ArrowLeft size={16}/>返回朗读
       </button>
       <button className={round&&!editing&&!pending?'primary':'text-button link'} disabled={audioBusy||pending} onClick={onReview}>

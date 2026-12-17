@@ -413,20 +413,20 @@ test('old plans with a retired lesson keep history and a usable practice plan',a
   await expect(page.locator('.timer')).toHaveCount(0)
 })
 
-test('local conversation sends on one tap and drops stale replies after changing scenes',async({page})=>{
+test('online conversation sends on one tap and drops stale replies after changing scenes',async({page})=>{
   await page.addInitScript(()=>{
-    let installed=false
+    let configured=false
     Object.assign(window,{
       ManmanChat:{
-        status(){return installed ? 'ready':'missing'},
-        prepare(token:number){
-          installed=true
-          window.manmanChatEvent?.(token,'ready','')
+        status(){return configured ? 'ready':'missing'},
+        configure(){
+          configured=true
+          window.dispatchEvent(new Event('manman-key-changed'))
         },
         reply(token:number,scene:string,history:string,answer:string){
           Object.assign(window,{replyRequest:{token,scene,history,answer}})
         },
-        leave(){},cancel(){},
+        cancel(){},
       },
       ManmanAudio:{
         record(token:number){window.manmanAudioEvent?.(token,'recording',0)},
@@ -439,8 +439,9 @@ test('local conversation sends on one tap and drops stale replies after changing
   })
   await home(page)
   await openLesson(page,'情景对话')
-  await page.locator('summary').click()
-  await go(page,'下载模型')
+  await expect(page.getByText('下载模型')).toHaveCount(0)
+  await go(page,'配置在线 AI')
+  await expect(page.locator('.conversation-heading')).toContainText('DeepSeek')
   await go(page,'语音回答')
   expect(await page.evaluate(()=>Reflect.has(window,'replyRequest'))).toBe(false)
   await go(page,'发送')

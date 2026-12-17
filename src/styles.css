@@ -425,15 +425,10 @@ textarea { margin-top: 12px; border-radius: 14px; width: 100%; border: 1px solid
 .reading-count { position:absolute; top:8px; right:16px; color:#527466; font-size:12px }
 .passage .inline { justify-content:center }
 .conversation { border-top:1px solid var(--line); padding-top:10px }
-.conversation .setup { margin:8px 0 12px; color:var(--deep); background:var(--wash); border-radius:14px; font-size:14px; padding:0 13px }
-.setup summary { cursor:pointer; min-height:44px; display:flex; align-items:center; justify-content:space-between; gap:6px; font-weight:550 }
-.setup summary span { font-size:12px; color:#456b5e; font-weight:400 }
-.setup[open] summary svg { transform:rotate(180deg) }
-.setup p,.chat-error { font-size:13px; line-height:1.65 }
-.setup progress { width:100%; accent-color:var(--accent) }
-.setup .inline { margin-top:10px; flex-wrap:wrap }
-.setup .secondary { font-size:14px; min-height:40px; padding:0 15px }
-.setup .model-file { font-size:12px; overflow-wrap:anywhere; padding:6px 0 12px }
+.conversation-heading { flex-wrap:wrap }
+.ai-settings .inline { flex-wrap:wrap; gap:4px 16px; margin-top:8px }
+.ai-settings a { font-size:14px; color:var(--accent); text-decoration:none; padding-block:6px }
+.chat-error { font-size:13px; line-height:1.65 }
 .chat-log { max-height:clamp(155px,35vh,370px); overflow:auto; padding:5px 0; margin:8px 0; display:flex; flex-direction:column; gap:12px }
 .chat-log p { color:var(--ink); font-size:17px; line-height:1.6; max-width:90%; padding:12px 15px; border-radius:5px 17px 17px 17px; background:#eef5ee; align-self:flex-start; overflow-wrap:anywhere }
 .chat-log .mine { color:white; background:#19795f; align-self:flex-end; border-radius:17px 5px 17px 17px }
@@ -451,7 +446,6 @@ textarea { margin-top: 12px; border-radius: 14px; width: 100%; border: 1px solid
 }
 @media(max-width:355px) {
   .rhythm-options button { font-size:13px }
-  .conversation .setup { padding-inline:9px; font-size:13px }
 }
 
 .passage .read-group { display:inline-block; max-width:100%; vertical-align:top; overflow-wrap:anywhere }

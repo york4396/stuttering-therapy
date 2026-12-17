@@ -1,7 +1,7 @@
 import type { Material } from './materials'
 
-export type Line = { mine:boolean; text:string; guided?:boolean }
-// Keyword prompts are a fallback only. They never direct the local model.
+export type Line = { mine:boolean; text:string; guided?:boolean; online?:boolean }
+// Keyword prompts are a fallback only. They never direct the online model.
 type Cue=[RegExp,string]
 const cues:Cue[]=[
   [/豆浆|奶茶|咖啡|拿铁|饮料/,'你喜欢喝甜一点的还是原味的？'],
@@ -46,7 +46,7 @@ export function followup(material:Material,lines:Line[],input:string,alternative
   const recent=lines.slice(-8)
   const unique=[...new Set(candidates)].filter(q=>!repeated(q,recent))
   const question=unique[alternative%unique.length]??spares[round]
-  return {target:asksQuestion(input)?'回答':'接话',question}
+  return {question}
 }
 
 // Replies are for conversation only. An invalid or looping generation gets a labelled prompt.
@@ -56,13 +56,9 @@ export function cleanReply(value:string,lines:Line[],answer:string) {
     .replace(/^[“「"]|[”」"]$/g,'').split(/(?<=[。！？!?])/)
   const first=sentences[0].trim()
   const text=/[?？]$/.test(first)?first:sentences.slice(0,2).join('').trim()
-  if(text.length>88||text.length<2||/\n|<|>|输出|问句|提问|你是(?!不是)|身份|和你聊天的人|语音识别|口吃|发音训练|确诊|治愈|请提供|银行卡|验证码|身份证/.test(text))return ''
+  if(text.length>180||!text||/银行卡|验证码|身份证/.test(text))return ''
   // A valid answer can quote something the speaker said several turns ago.
   if(!normalize(text)||normalize(text)===normalize(answer))return ''
   if((!replying||/[?？]/.test(text))&&repeated(text,lines.filter(line=>!line.mine)))return ''
-  if(replying||!/[?？]/.test(text))return text
-  if(/怎么去|怎么走|什么交通/.test(text)&&/地铁|高铁|打车|公交|骑车|走路|步行|开车/.test(answer))return ''
-  if(/几个.*蛋/.test(text)&&/[一二两三四五\d]个.*蛋/.test(answer))return ''
-  if(/几点|什么时间/.test(text)&&/\d点|[一二三四五六七八九十两]点|\d:\d/.test(answer))return ''
   return text
 }

@@ -17,9 +17,13 @@ npm run dev
 
 ## 安卓构建
 
-使用 JDK 17、Gradle 8.13、Android SDK Platform 36 和 Build Tools 35.0.0。设置 `ANDROID_HOME` 或复用 `.android-build/sdk`。直装版还需 JDK 25 编译 LiteRT-LM 接口，将 `MANMAN_JDK25` 指向其主目录，或放在 `.android-build/jdk25`。
+使用 JDK 17、Gradle 8.13、Android SDK Platform 36 和 Build Tools 35.0.0。设置 `ANDROID_HOME` 或复用 `.android-build/sdk`。
 
-首次构建需要联网获取 [sherpa-onnx 和中文识别模型](../android/src/main/assets/licenses/voice.txt)。[准备脚本](../scripts/offline-recognition.mjs) 校验文件后会缓存到本地。可选的 [Qwen3-0.6B 对话模型](https://huggingface.co/litert-community/Qwen3-0.6B/resolve/8d42ab5f1db14cad987fac57aeb17d070f9e180d/Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm) 约 328 MiB，可在直装版内下载或导入。
+首次构建需要联网获取 [sherpa-onnx 和中文识别模型](../android/src/main/assets/licenses/voice.txt)。[准备脚本](../scripts/offline-recognition.mjs) 校验文件后会缓存到本地。
+
+直装版用原生窗口配置个人密钥，经 Android Keystore 加密后存入应用私有空间。请勿把密钥写入源码、构建参数或网页。验证通过 DeepSeek 的 `GET /user/balance` 查询账户可用状态。发送或重试时由安卓直连 `POST /chat/completions`，使用 `deepseek-flash` 非思考模式。仅携带场景、开场白、最近 100 轮内成功的在线对话和本轮文字。网页及 Play 版保留预设引导。
+
+自动测试使用模拟响应，不需要密钥。真机验证时可用虚构信息说「我周六和小林去苏州」，接着说「改到周日」，然后问「我和谁、哪天去哪里」。确认回复沿用更正后的时间。重启后检查密钥仍为已配置，断网时可改用预设。
 
 - `npm run android` 生成直装版 `慢慢说.apk`。构建需要原版签名，缺失或不匹配时会停止。请从安全备份恢复签名材料，勿提交到仓库。
 - `npm run android:play` 生成备用的 `慢慢说-Play.aab`。Play 版使用独立的应用标识和签名，数据与直装版分开保存。

@@ -31,7 +31,7 @@ export function punctuateSpeech(raw:string) {
   const text=raw.trim()
   if(!/\p{Script=Han}/u.test(text)||terminal.test(text))return text
   const formatted=text.replace(/[^，。！？、,!?；;：:\n]+/gu,punctuateClause)
-  // Keep the original words within LocalChat's 300-character input limit.
+  // Avoid adding punctuation past the original 300-character boundary.
   if(text.length<=300 && formatted.length>=300)return text
   if(/[，、,；;：:.」”）)]$/u.test(formatted))return formatted
   if(/(?:^|[，。！？])请问/u.test(formatted.split(/[。！？]/u).at(-1)!))return formatted+'？'

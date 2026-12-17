@@ -8,10 +8,3 @@ sherpa-onnx 2.0.3 采用 Apache-2.0 许可，见 sherpa-onnx.txt。
 https://github.com/k2-fsa/sherpa-onnx
 ONNX Runtime 采用 MIT 许可，见 onnxruntime.txt。
 https://github.com/microsoft/onnxruntime
-
-直装版可选的本地对话
-LiteRT-LM 0.20.1，Apache-2.0
-https://github.com/google-ai-edge/LiteRT-LM
-Qwen3-0.6B 来自 Qwen 团队，Apache-2.0，模型由用户另行下载或导入。
-https://huggingface.co/litert-community/Qwen3-0.6B
-https://huggingface.co/Qwen/Qwen3-0.6B

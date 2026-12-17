@@ -8,6 +8,9 @@ const expected = process.argv.find(arg=>arg.startsWith('https://api.github.com/r
 if (expected) {
   const dex = execFileSync('unzip',['-p',file,'classes*.dex'],{maxBuffer:32e6})
   assert.ok(dex.includes(expected), '更新地址与目标仓库不一致')
+  assert.ok(dex.includes('https://api.deepseek.com'))
+  assert.ok(dex.includes('AndroidKeyStore'))
+  assert.ok(!dex.includes('huggingface.co/litert-community/'))
 }
 if (play || expected) {
   const sdk = process.env.ANDROID_HOME || '.android-build/sdk'
@@ -20,7 +23,7 @@ for (const name of ['model.int8.onnx','tokens.txt']) {
   assert.ok(entries.includes('assets/asr/'+name), 'Missing voice asset '+name)
 }
 assert.equal(entries.some(name=>name.startsWith('assets/mandarin/')),false)
-if(expected) assert.ok(entries.includes('lib/arm64-v8a/liblitertlm_jni.so'))
+assert.ok(!entries.some(name=>name.includes('litertlm') || name.endsWith('.litertlm')))
 for (const abi of ['arm64-v8a','armeabi-v7a','x86_64','x86']) {
   assert.ok(entries.includes('lib/'+abi+'/libsherpa-onnx-jni.so'), 'Missing voice runtime '+abi)
 }
@@ -64,12 +67,16 @@ try {
     if (direct) {
       window.ManmanAndroid.version=()=>'1.1.4'
       window.ManmanChat={
-        status(){return 'ready'},
+        status(){return window.configured?'ready':'missing'},
+        configure(){
+          window.configured=true
+          window.dispatchEvent(new Event('manman-key-changed'))
+        },
         reply(id,scene,json,answer){
           window.lastHistory=JSON.parse(json)
           window.manmanChatEvent(id,'reply',window.lastHistory.length===1?'好的，放一点辣椒。':'记住了。')
         },
-        leave(){},cancel(){},
+        cancel(){},
       }
       window.checks = 0
       window.ManmanUpdate = {start: () => window.checks++}
@@ -87,6 +94,8 @@ try {
   assert.equal(await p.getByRole('link',{name:'查看新版'}).count(),0)
   assert.equal(await p.getByRole('button',{name:'一键更新'}).count(),expected ? 1 : 0)
   if (expected) {
+    await click('配置密钥')
+    assert.ok(await p.getByRole('button',{name:'管理密钥'}).isVisible())
     assert.equal(await p.evaluate(()=>window.checks),0)
     await click('一键更新')
     assert.equal(await p.evaluate(()=>window.checks),1)

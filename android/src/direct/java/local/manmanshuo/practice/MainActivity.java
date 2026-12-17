@@ -25,7 +25,7 @@ import java.util.concurrent.Executors;
 public final class MainActivity extends PracticeActivity {
     private static final int AUTHORIZE = 4, INSTALL = 5;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private LocalChat localChat;
+    private DeepSeekChat chat;
     private ReleaseDownload active;
     private AlertDialog dialog;
     private ProgressBar bar;
@@ -38,12 +38,19 @@ public final class MainActivity extends PracticeActivity {
             // Only remove our own installer for the version now running.
             File installed = cachedApk(BuildConfig.VERSION_CODE);
             if (installed.isFile()) installed.delete();
+            // Retire only private copies left by the old on-device dialogue engine.
+            new File(getNoBackupFilesDir(),"qwen3-06b-bf1aba9c.litertlm").delete();
+            new File(getNoBackupFilesDir(),"qwen3-06b.part").delete();
+            File cache = new File(getCacheDir(),"qwen3-cache");
+            File[] files = cache.listFiles();
+            if (files != null) for (File file : files) file.delete();
+            cache.delete();
         });
     }
 
     @Override protected void addDistributionTools(WebView page) {
-        localChat = new LocalChat(this,page);
-        page.addJavascriptInterface(localChat,"ManmanChat");
+        chat = new DeepSeekChat(this,page);
+        page.addJavascriptInterface(chat,"ManmanChat");
         page.addJavascriptInterface(new Updates(), "ManmanUpdate");
     }
 
@@ -218,10 +225,6 @@ public final class MainActivity extends PracticeActivity {
 
     @Override public void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request,result,data);
-        if (request == LocalChat.PICK) {
-            localChat.picked(result == RESULT_OK && data != null ? data.getData() : null);
-            return;
-        }
         if (request == AUTHORIZE) {
             authorizing = false;
             if (!getPackageManager().canRequestPackageInstalls()) {
@@ -236,7 +239,7 @@ public final class MainActivity extends PracticeActivity {
     @Override protected void onDestroy() {
         cancel();
         worker.shutdownNow();
-        if (localChat != null) localChat.close();
+        if (chat != null) chat.close();
         super.onDestroy();
     }
 }
