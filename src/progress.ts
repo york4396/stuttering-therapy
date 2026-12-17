@@ -4,7 +4,7 @@ import { dailyCount } from './materials'
 import { pathSets, pathSteps, type Stage } from './path'
 import type { Line } from './followup'
 
-export type ChatDraft = { lines:Line[]; draft:string; editing:boolean; useAI:boolean }
+export type ChatDraft = { lines:Line[]; draft:string; editing:boolean }
 export type PracticePhase = 'active'|'review'
 export type Start = {id:string; index:number; stage?:Stage; daily:boolean}
 export type Progress = Start & {
@@ -42,7 +42,7 @@ function valid(p:Progress) {
   const chat=p.chat
   return !chat || ((id==='dialogue'||previous!==undefined) && typeof chat.draft==='string' && Array.isArray(chat.lines)
     && chat.lines.length%2===1 && chat.lines.every((line,i)=>line.mine===(i%2===1)&&typeof line.text==='string')
-    && [chat.editing,chat.useAI].every(v=>typeof v==='boolean'))
+    && typeof chat.editing==='boolean')
 }
 export function restoreProgress():Progress|undefined {
   try {

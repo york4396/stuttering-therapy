@@ -6,7 +6,7 @@ export function modelHistory(lines:Line[]) {
   if(!lines.length)return []
   const history=[lines[0]]
   for(let i=Math.max(1,lines.length-200);i+1<lines.length;i+=2) {
-    if(lines[i].online===true && !lines[i+1].guided)history.push(lines[i],lines[i+1])
+    if(lines[i].online===true && lines[i+1].text && !lines[i+1].guided)history.push(lines[i],lines[i+1])
   }
   // Bound unusually long readings by whole pairs, keeping the opening and newest turns.
   let remaining=120000

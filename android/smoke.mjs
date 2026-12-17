@@ -185,6 +185,7 @@ try {
   assert.doesNotMatch(await p.locator('.material-details').innerText(),/\d\s*\/\s*\d/)
   await click('进入对话')
   const opening=await p.locator('.theirs').innerText()
+  assert.doesNotMatch(await p.locator('.conversation').innerText(),/改用预设|上传本段语音/)
   assert.doesNotMatch(await p.locator('.material-details').innerText(),/\d\s*\/\s*\d/)
   assert.equal(await p.getByRole('button',{name:'给点思路'}).count(),0)
   assert.equal(await p.getByRole('button',{name:'练习选项'}).count(),0)
@@ -192,7 +193,8 @@ try {
     if(expected) {
       await click('语音回答')
       assert.equal(await p.evaluate(()=>window.recordSlot),4)
-      assert.match(await p.locator('.audio-tools [role=status]').innerText(),/上传本段语音至 DeepSeek/)
+      assert.match(await p.locator('.audio-tools [role=status]').innerText(),/录音中/)
+      assert.doesNotMatch(await p.locator('.conversation').innerText(),/上传|预设|话题引导/)
       await click('发送')
     } else {
       await click('输入回答')

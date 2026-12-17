@@ -16,9 +16,8 @@ type Props = {
 }
 export function Conversation({material,inactive,bindSample,onReview,onReading,initial,onProgress}:Props) {
   const chat = window.ManmanChat
-  const request=useRef({alternative:0,replace:false,fallback:''})
+  const request=useRef<{context:Line[];answer:string}>({context:[],answer:''})
   const ready=useChatKey()
-  const [useAI,setAI] = useState(initial?.useAI ?? true)
   const [lines,setLines] = useState<Line[]>(initial?.lines ?? [{mine:false,text:material.prompts[1]}])
   const [draft,setDraft] = useState(initial?.draft ?? '')
   const [editing,setEditing]=useState(!window.ManmanAudio && !!initial?.editing)
@@ -31,12 +30,11 @@ export function Conversation({material,inactive,bindSample,onReview,onReading,in
   const log = useRef<HTMLDivElement>(null)
   const review=useRef<HTMLTextAreaElement>(null)
   const id = useRef(0)
-  const suggested = material.prompts[0] === material.title
-  const ai = useAI && ready
-  const canRetry = ai && lines.at(-2)?.online===true
+  const canRetry = ready && lines.at(-2)?.online===true
+  const unanswered = !lines.at(-1)?.text || lines.at(-1)?.guided
   useLayoutEffect(()=>{
-    onProgress({lines,draft,editing,useAI})
-  },[lines,draft,editing,useAI,onProgress])
+    onProgress({lines,draft,editing})
+  },[lines,draft,editing,onProgress])
 
   useLayoutEffect(()=>{
     const box=review.current
@@ -58,14 +56,11 @@ export function Conversation({material,inactive,bindSample,onReview,onReading,in
       if (id.current !== token || !token) return
       id.current = 0
       setPending(false)
-      if (state==='error') setProblem(value)
-      if (state==='reply') {
-        const {fallback,replace}=request.current
-        setLines(old=>{
-          const cleaned=cleanReply(value,replace?old:old.slice(0,-2),old.at(-2)!.text)
-          return [...old.slice(0,-1),{mine:false,text:cleaned||fallback,guided:!cleaned}]
-        })
-      }
+      if (state==='error') { setProblem(value); return }
+      const {context,answer}=request.current
+      const text=cleanReply(value,context,answer)
+      if(!text){setProblem('没收到有效回复，请重试。');return}
+      setLines(old=>[...old.slice(0,-1),{mine:false,text}])
     }
     return ()=>{
       id.current = 0
@@ -81,7 +76,7 @@ export function Conversation({material,inactive,bindSample,onReview,onReading,in
   useEffect(()=>{
     if(!pending)return
     const timeout=setTimeout(()=>{
-      if(id.current){cancel();setProblem('这次等得有点久。可以重试，或改用话题引导。')}
+      if(id.current){cancel();setProblem('回复超时，请重试。')}
     },30000)
     return ()=>clearTimeout(timeout)
   },[pending])
@@ -95,50 +90,45 @@ export function Conversation({material,inactive,bindSample,onReview,onReading,in
     const text=replace?lines.at(-2)?.text||'':(spoken??draft).trim()
     if(!text || (spoken===undefined && audioBusy) || id.current || pending || inactive || (replace&&!canRetry))return
     setProblem('')
-    const alternative=replace?request.current.alternative+1:0
+    if(chat&&!ready)return
+    if(chat&&text.length>1200){setProblem('这段回答太长，未生成回复。可以分几次说。');return}
     const history=replace?lines.slice(0,-2):lines
-    const {question}=followup(material,history,text,alternative)
-    const generate=ai && chat && text.length<=1200
-    if(ai && !generate)setProblem('这段回答太长，未生成回复。可以分几次说。')
     if(!replace) {
-      // Commit the utterance exactly once. The local question also covers
-      // interruptions or a process restart before the model finishes.
-      const fallback=!generate && round===0 && suggested ? material.prompts[3] : question
-      setLines(old=>[...old,{mine:true,text,online:!!generate},{mine:false,text:fallback,guided:ai}])
+      // An empty partner line keeps a failed or interrupted turn retryable after a restart.
+      // Only the standalone web and Play builds use local prompts.
+      let reply=''
+      if(!chat)reply=round===0&&material.prompts[0]===material.title
+        ?material.prompts[3]:followup(material,history,text).question
+      setLines([...lines,{mine:true,text,online:!!chat},{mine:false,text:reply}])
       discardDraft()
     }
-    if(generate) {
-      request.current={alternative,replace,fallback:question}
+    if(chat) {
+      request.current={context:lines,answer:text}
       setPending(true)
       id.current=++serial
-      chat.reply(id.current,partner(material.title),JSON.stringify(modelHistory(history)),text,replace&&!lines.at(-1)?.guided)
+      chat.reply(id.current,partner(material.title),JSON.stringify(modelHistory(history)),text,replace&&!unanswered)
     }
   }
 
   return <div className="conversation">
     <div className="spread conversation-heading">
-      <span>{ai ? '在线 AI · DeepSeek' : '预设引导'} · 第 {round+1} 轮</span>
-      {chat ? <button className="text-button link" disabled={pending||audioBusy} onClick={()=>{
-        setProblem('')
-        if(!ready){setAI(true);chat.configure()}
-        else setAI(!useAI)
-      }}>{ai?'改用预设':ready?'启用在线 AI':'配置在线 AI'}</button> :
-      <span>自主表达</span>}
+      <span>{ready?'在线 AI · DeepSeek':chat?'语音对话':'自主表达'} · 第 {round+1} 轮</span>
+      {chat&&!ready&&<button className="text-button link" disabled={audioBusy} onClick={()=>chat.configure()}>配置在线 AI</button>}
     </div>
     <div ref={log} role="log" aria-label="对话内容" className="chat-log">
-      {(pending?lines.slice(0,-1):lines).map((line,i)=><p key={i} className={line.mine?'mine':'theirs'}>{line.guided&&<small>话题引导 · </small>}{line.text}</p>)}
+      {(pending?lines.slice(0,-1):lines).map((line,i)=>line.text&&!line.guided&&<p key={i} className={line.mine?'mine':'theirs'}>{line.text}</p>)}
       {pending && <p className="theirs">正在思考…</p>}
     </div>
     {problem && <p className="chat-error" role="alert">{problem}</p>}
     {canRetry&&!pending&&<div className="inline">
-      <button className="text-button link" disabled={audioBusy} onClick={()=>send(true)}>{problem||lines.at(-1)?.guided?'重试回复':asksQuestion(lines.at(-1)?.text||'')?'换个问法':'换个回答'}</button>
+      <button className="text-button link" disabled={audioBusy} onClick={()=>send(true)}>{problem||unanswered?'重试回复':asksQuestion(lines.at(-1)?.text||'')?'换个问法':'换个回答'}</button>
       {problem&&<button className="text-button" disabled={audioBusy} onClick={()=>chat?.configure()}>管理密钥</button>}
     </div>}
-    {chat&&!ready&&<p className="small">配置 DeepSeek 密钥后可用语音回答。预设练习可离线输入文字。</p>}
-    <AudioTools {...bindSample(session+'-'+round,'第 '+(round+1)+' 轮回答')} key={session+'-'+round+'-'+ai} slot={ai?4:0}
+    {chat&&!ready&&<p className="small">配置一次 DeepSeek 密钥即可开始语音对话。</p>}
+    <AudioTools {...bindSample(session+'-'+round,'第 '+(round+1)+' 轮回答')} key={session+'-'+round+'-'+ready} slot={ready?4:0}
       inactive={inactive} waiting={pending} onBusy={setAudioBusy}
-      onText={ai?text=>send(false,text):undefined}/>
-    {(!window.ManmanAudio||!ai)&&!editing&&!pending&&<button className="text-button link type-answer" onClick={()=>setEditing(true)}>输入回答</button>}
+      onText={ready?text=>send(false,text):undefined}/>
+    {(!chat||(!window.ManmanAudio&&ready))&&!editing&&!pending&&<button className="text-button link type-answer" onClick={()=>setEditing(true)}>输入回答</button>}
     {editing&&!pending&&<label className="review-answer">
       我的回答
       {draft.length>300&&<span role="alert">本轮有 {draft.length} 个字。请精简到 300 字以内再发送。</span>}
@@ -153,7 +143,7 @@ export function Conversation({material,inactive,bindSample,onReview,onReading,in
       }}><RotateCw size={14}/>重新开始</button>
       {pending ? <button className="secondary" onClick={cancel}>取消回复</button> : editing&&
       <button className="primary" disabled={!draft.trim() || draft.length>300 || audioBusy} onClick={()=>send()}>
-        {ai ? <><Send size={16}/>发送</> : <>继续聊<Check size={16}/></>}
+        {ready ? <><Send size={16}/>发送</> : <>继续聊<Check size={16}/></>}
       </button>}
     </div>}
     {onReview&&<div className="spread practice-bottom">

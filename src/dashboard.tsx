@@ -201,7 +201,7 @@ export function Guide({ close }: Close) {
       {window.ManmanAudio?.listen&&<p>戴好耳机，先调低音量。点「开启耳返」即可边说边听，也可以调整延迟。换组和继续对话时耳返保持开启。切到后台会暂停耳返，切回后恢复。蓝牙耳机本身可能有延迟。</p>}
       <p>朗读和对话都能录音、回听或重录。想留下某段录音，请在进入下一环节前点「选作对比录音」。每条记录可保留一段，导出的文字不含音频。练习时长可在记录里查看，切到后台和回顾的时间不计入。</p>
       <h3>练习情景对话</h3>
-      <p>选一个话题，按自己的节奏回答。{window.ManmanChat ? '在「设置 → 在线 AI 对话」配置一次 DeepSeek 密钥。点「语音回答」，说完点「发送」，本段语音会上传给 DeepSeek 转写并生成回复。识别有误可以在下一轮补充。点「改用预设」可离线输入文字练习。' : '点「输入回答」后，可以打字或使用输入法的语音功能。'}对话内容不会写进练习记录。</p>
+      <p>选一个话题，按自己的节奏回答。{window.ManmanChat ? '在「设置 → 在线 AI 对话」配置一次 DeepSeek 密钥。点「语音回答」，说完点「发送」，本段语音会上传给 DeepSeek 转写并生成回复。识别有误可以在下一轮补充。' : '点「输入回答」后，可以打字或使用输入法的语音功能。'}对话内容不会写进练习记录。</p>
       <h3>什么时候寻求帮助</h3>
       <p>建议找熟悉成人口吃的言语语言治疗师做个体评估，尤其当口吃让你回避交流、感到困扰，或影响工作和生活时。未成年人应由监护人陪同寻求专业评估。</p>
       <p><b>如果突然出现新的说话困难，或伴有脸歪、一侧肢体无力等症状，请立即拨打当地急救电话。</b></p>
@@ -239,7 +239,7 @@ export function Preferences({ close, value, change, clear, hasRecords }: Close &
         <h3>在线 AI 对话</h3>
         <button className="secondary" onClick={()=>window.ManmanChat?.configure()}>{chatReady?'管理密钥':'配置密钥'}</button>
       </div>
-      <p>DeepSeek Flash · {chatReady?'已配置，按用量计费。':'未配置，可离线练习。'}</p>
+      <p>DeepSeek Flash · {chatReady?'已配置，按用量计费。':'未配置，语音对话需要密钥。'}</p>
       <p>一次配置即可使用语音识别和对话。点「发送」时，DeepSeek 会收到本段语音用于转写，再根据场景和在线对话文字回复。两项分别计费。</p>
       <div className="inline">
         <a href="https://platform.deepseek.com/api_keys" rel="noreferrer">获取密钥<ArrowUpRight size={14}/></a>

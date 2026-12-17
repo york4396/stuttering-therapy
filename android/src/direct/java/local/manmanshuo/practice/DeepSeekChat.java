@@ -68,7 +68,7 @@ public final class DeepSeekChat implements NativeAudio.Transcriber {
             .setNeutralButton(configured ? "移除密钥" : "获取密钥",(d,which) -> {
                 if (configured) {
                     key.clear();
-                    changed("已移除本机密钥，恢复预设引导");
+                    changed("已移除本机密钥");
                 } else {
                     try {
                         activity.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://platform.deepseek.com/api_keys")));

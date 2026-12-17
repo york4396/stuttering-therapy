@@ -21,7 +21,7 @@
 - **录音回听**　点「录音回听 → 停止录音 → 播放录音」。录音和耳返可以单独用，也可以一起用。
 - **单独练习**　在「练习库 → 分句朗读」跟着三个步骤练习，也可以选古文短读、看图表达或生活实践。
 - **练一个场景**　在「练习库 → 查找素材」搜索「快递」「问路」或「面试」，选一组直接练。
-- **在线 AI 对话**　在 [DeepSeek 开放平台](https://platform.deepseek.com/api_keys) 创建 API Key，在「设置 → 在线 AI 对话 → 配置密钥」粘贴并验证一次，覆盖更新后继续有效。[语音识别](https://api-docs.deepseek.com/zh-cn/guides/asr/)和[文字回复](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)分别计费。离线时可用预设引导输入文字。
+- **在线 AI 对话**　在 [DeepSeek 开放平台](https://platform.deepseek.com/api_keys) 创建 API Key，在「设置 → 在线 AI 对话 → 配置密钥」粘贴并验证一次，覆盖更新后继续有效。[语音识别](https://api-docs.deepseek.com/zh-cn/guides/asr/)和[文字回复](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)分别计费。语音对话需要联网。
 
 ## 更新与记录
 

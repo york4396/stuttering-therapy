@@ -160,15 +160,14 @@ export function AndroidAudio({ audio, slot, inactive, waiting, onText, onBusy, o
   const playing = mode === 'playing'
   const input=mode==='recording'?source:monitor.source
   const label=input?input+' · ':''
-  const hint = problems[error] || error || (mode === 'recording' ? label+(onText?'点「发送」上传本段语音至 DeepSeek':'录音中，最长 2 分钟') :
+  const hint = problems[error] || error || (mode === 'recording' ? label+'录音中，最长 2 分钟' :
     mode === 'requesting' ? '正在连接麦克风…' :
     mode === 'transcribing' ? 'DeepSeek 正在识别语音…' :
     live==='starting' ? '正在连接耳机…' :
     live==='suspended' ? '回听结束后会恢复耳返。' :
-    clipMs&&onText&&!waiting ? '点「发送录音」上传本段语音至 DeepSeek' :
     live==='on' ? label+(clipMs&&!waiting?'耳返中 · 录音 '+elapsed(Math.ceil(clipMs/1000)):'仅耳返，未录音') :
     clipMs ? [clipSources[slot],'录音 '+elapsed(Math.ceil(clipMs/1000))].filter(Boolean).join(' · ') :
-    onText ? '点「发送」上传本段语音至 DeepSeek。' : audio.listen ? '使用耳返前请戴好耳机，先调低音量。' : '录音可选，仅在本机回听。')
+    onText ? '' : audio.listen ? '使用耳返前请戴好耳机，先调低音量。' : '录音可选，仅在本机回听。')
   return <div className="audio-tools" hidden={inactive||(waiting&&live==='off'&&!earError)}>
     <div className="audio-row native-row">
       {audio.listen&&<button className="secondary ear-button" aria-pressed={live!=='off'}
@@ -198,7 +197,7 @@ export function AndroidAudio({ audio, slot, inactive, waiting, onText, onBusy, o
           </button>
           <button className="icon-btn" aria-label="删除录音" title="删除录音" onClick={remove}><Trash2 size={17}/></button>
     </div>}
-    <p className="small" role="status">{hint}</p>
+    {hint&&<p className="small" role="status">{hint}</p>}
     {earError&&<p role="alert" className="small">{problems[earError]||problems.headphones}</p>}
     {(error==='denied'||earError==='denied')&&<button className="text-button" onClick={()=>audio.settings()}>打开应用设置</button>}
     {!waiting&&mode==='idle'&&clipMs>0&&<div className="clip-actions">
