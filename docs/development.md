@@ -19,9 +19,11 @@ npm run dev
 
 使用 JDK 17、Gradle 8.13、Android SDK Platform 36 和 Build Tools 35.0.0。设置 `ANDROID_HOME` 或复用 `.android-build/sdk`。
 
-首次构建需要联网获取 [sherpa-onnx 和中文识别模型](../android/src/main/assets/licenses/voice.txt)。[准备脚本](../scripts/offline-recognition.mjs) 校验文件后会缓存到本地。
+直装版在原生窗口配置 DeepSeek 密钥，经 Android Keystore 加密后存入应用私有空间。请勿把密钥写入源码、构建参数或网页。验证时通过 `GET /user/balance` 查询账户可用状态。
 
-直装版用原生窗口配置个人密钥，经 Android Keystore 加密后存入应用私有空间。请勿把密钥写入源码、构建参数或网页。验证通过 DeepSeek 的 `GET /user/balance` 查询账户可用状态。发送或重试时由安卓直连 `POST /chat/completions`，使用 `deepseek-flash` 非思考模式。仅携带场景、开场白、最近 100 轮内成功的在线对话和本轮文字。网页及 Play 版保留预设引导。
+- 点「发送」后，安卓将本次语音作为单声道 PCM WAV 上传至 [`POST /v1/tools/asr`](https://api-docs.deepseek.com/zh-cn/guides/asr/)。最长 120 秒，44.1 或 48 kHz 录音在上传时降采样到 16 kHz。转写失败可在当前页面重试。
+- 转写成功后，安卓调用 `POST /chat/completions`，使用 `deepseek-flash` 非思考模式。仅携带场景、开场白、最近 100 轮内成功的在线对话和本轮文字。重试回复时不重传录音。
+- 安装包不含本地语音或对话模型。直装版的离线预设、网页版和备用 Play 版使用文字输入和预设引导。
 
 自动测试使用模拟响应，不需要密钥。真机验证时可用虚构信息说「我周六和小林去苏州」，接着说「改到周日」，然后问「我和谁、哪天去哪里」。确认回复沿用更正后的时间。重启后检查密钥仍为已配置，断网时可改用预设。
 

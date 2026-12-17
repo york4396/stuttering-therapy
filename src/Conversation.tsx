@@ -99,7 +99,7 @@ export function Conversation({material,inactive,bindSample,onReview,onReading,in
     const history=replace?lines.slice(0,-2):lines
     const {question}=followup(material,history,text,alternative)
     const generate=ai && chat && text.length<=1200
-    if(ai && !generate)setProblem('这段回答较长，已留在本机。可以分几次说。')
+    if(ai && !generate)setProblem('这段回答太长，未生成回复。可以分几次说。')
     if(!replace) {
       // Commit the utterance exactly once. The local question also covers
       // interruptions or a process restart before the model finishes.
@@ -123,7 +123,7 @@ export function Conversation({material,inactive,bindSample,onReview,onReading,in
         if(!ready){setAI(true);chat.configure()}
         else setAI(!useAI)
       }}>{ai?'改用预设':ready?'启用在线 AI':'配置在线 AI'}</button> :
-      <span>{window.ManmanAudio ? '离线语音转文字' : '自主表达'}</span>}
+      <span>自主表达</span>}
     </div>
     <div ref={log} role="log" aria-label="对话内容" className="chat-log">
       {(pending?lines.slice(0,-1):lines).map((line,i)=><p key={i} className={line.mine?'mine':'theirs'}>{line.guided&&<small>话题引导 · </small>}{line.text}</p>)}
@@ -134,10 +134,11 @@ export function Conversation({material,inactive,bindSample,onReview,onReading,in
       <button className="text-button link" disabled={audioBusy} onClick={()=>send(true)}>{problem||lines.at(-1)?.guided?'重试回复':asksQuestion(lines.at(-1)?.text||'')?'换个问法':'换个回答'}</button>
       {problem&&<button className="text-button" disabled={audioBusy} onClick={()=>chat?.configure()}>管理密钥</button>}
     </div>}
-    <AudioTools {...bindSample(session+'-'+round,'第 '+(round+1)+' 轮回答')} key={session+'-'+round} slot={0}
+    {chat&&!ready&&<p className="small">配置 DeepSeek 密钥后可用语音回答。预设练习可离线输入文字。</p>}
+    <AudioTools {...bindSample(session+'-'+round,'第 '+(round+1)+' 轮回答')} key={session+'-'+round+'-'+ai} slot={ai?4:0}
       inactive={inactive} waiting={pending} onBusy={setAudioBusy}
-      onText={text=>send(false,text)}/>
-    {!window.ManmanAudio&&!editing&&!pending&&<button className="text-button link type-answer" onClick={()=>setEditing(true)}>输入回答</button>}
+      onText={ai?text=>send(false,text):undefined}/>
+    {(!window.ManmanAudio||!ai)&&!editing&&!pending&&<button className="text-button link type-answer" onClick={()=>setEditing(true)}>输入回答</button>}
     {editing&&!pending&&<label className="review-answer">
       我的回答
       {draft.length>300&&<span role="alert">本轮有 {draft.length} 个字。请精简到 300 字以内再发送。</span>}

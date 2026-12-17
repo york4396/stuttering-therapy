@@ -467,7 +467,7 @@ test('online conversation sends on one tap and drops stale replies after changin
   await expect(page.locator('.mine')).toHaveCount(0)
 })
 
-test('offline speech punctuation adds light Chinese phrasing without changing the words',()=>{
+test('fallback speech punctuation adds light Chinese phrasing without changing the words',()=>{
   for(const [raw,expected] of [
     ['你好我想要一套煎饼','你好，我想要一套煎饼。'],
     ['我想咨询一下明天下午三点还有号吗','我想咨询一下，明天下午三点还有号吗？'],

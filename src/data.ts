@@ -101,7 +101,7 @@ export function downloadEntries(entries: Entry[]) {
   const data = entries.map(e => {
     const time = new Date(e.at)
     return [e.date + ' ' + pad(time.getHours()) + ':' + pad(time.getMinutes()), entryTitle(e) + ' · ' + e.set,
-      '时长 ' + duration(e.seconds), e.feeling && '感受 ' + e.feeling,e.expression,e.ease,e.challenge,e.sample && '录音仅留本机', e.note].filter(Boolean).join('\n')
+      '时长 ' + duration(e.seconds), e.feeling && '感受 ' + e.feeling,e.expression,e.ease,e.challenge,e.sample && '对比录音未导出', e.note].filter(Boolean).join('\n')
   }).join('\n\n')
   const text = '慢慢说 · 练习记录\n\n' + data
   if (window.ManmanAndroid) {

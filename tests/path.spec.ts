@@ -601,7 +601,13 @@ test('an offline turn or interrupted send is never uploaded on activation, retry
   }
   await enter(page,2)
   const opening=await page.locator('.theirs').innerText()
-  await send('仅在本机练习')
+  const preset=async(text:string)=>{
+    await expect(button(page,'语音回答')).toHaveCount(0)
+    await click(page,'输入回答')
+    await page.getByLabel('我的回答').fill(text)
+    await click(page,'继续聊')
+  }
+  await preset('仅在本机练习')
   await click(page,'配置在线 AI')
   expect(await requests()).toHaveLength(0)
   await expect(button(page,'换个问法')).toHaveCount(0)
@@ -619,7 +625,7 @@ test('an offline turn or interrupted send is never uploaded on activation, retry
   await page.evaluate(()=>window.manmanChatEvent?.(Reflect.get(window,'stale'),'reply','迟到的回答'))
   await expect(page.locator('.chat-log')).not.toContainText('迟到的回答')
   await click(page,'改用预设')
-  await send('这句也只在本机练习')
+  await preset('这句也只在本机练习')
   expect(await requests()).toHaveLength(3)
   await click(page,'启用在线 AI')
   await send('再见')
@@ -693,4 +699,52 @@ test('parcel pickup sends only the actual conversation, including the assistant 
     {scene,history:[start],answer:first},
     {scene,history:[start,{mine:true,text:first},{mine:false,text:reply}],answer:'是的。'},
   ])
+})
+
+
+test('only an explicitly sent voice answer goes to ASR, retries keep the clip and cancelled results stay private',async({page})=>{
+  await native(page)
+  await enter(page,2)
+  await page.evaluate(()=>{
+    const calls:number[]=[]
+    Reflect.set(window,'asrCalls',calls)
+    window.ManmanAudio!.transcribe=(id,slot)=>{
+      calls.push(slot)
+      Reflect.set(window,'asrId',id)
+      if(calls.length===1)window.manmanTranscript?.(id,'','连接不上 DeepSeek，请检查网络后重试。')
+    }
+    window.ManmanChat!.reply=(id,_scene,_history,answer)=>{
+      Reflect.set(window,'sent',answer)
+      window.manmanChatEvent?.(id,'reply','好，明天见。')
+    }
+  })
+  const calls=()=>page.evaluate(()=>Reflect.get(window,'asrCalls'))
+  await click(page,'开启耳返')
+  await click(page,'语音回答')
+  await expect(page.getByRole('status')).toContainText('上传本段语音至 DeepSeek')
+  await click(page,'暂不发送')
+  await click(page,'播放录音')
+  await click(page,'停止回听')
+  expect(await calls()).toEqual([])
+  await click(page,'发送录音')
+  await expect(page.getByRole('status')).toContainText('检查网络')
+  await expect(button(page,'播放录音')).toBeVisible()
+  await expect(page.locator('.mine')).toHaveCount(0)
+  await click(page,'重试发送')
+  await click(page,'取消识别')
+  await page.evaluate(()=>window.manmanTranscript?.(Reflect.get(window,'asrId'),'过期的识别结果。'))
+  expect(await page.evaluate(()=>Reflect.has(window,'sent'))).toBe(false)
+  await click(page,'发送录音')
+  await page.evaluate(()=>window.manmanTranscript?.(Reflect.get(window,'asrId'),'我、我明天去。'))
+  await expect(page.locator('.mine')).toHaveText('我、我明天去。')
+  expect(await page.evaluate(()=>Reflect.get(window,'sent'))).toBe('我、我明天去。')
+  expect(await calls()).toEqual([4,4,4])
+  await expect(button(page,'关闭耳返')).toBeVisible()
+  await click(page,'改用预设')
+  await click(page,'录音回听')
+  await page.getByRole('button',{name:/停止录音/}).click()
+  await expect(button(page,'发送录音')).toHaveCount(0)
+  await click(page,'启用在线 AI')
+  await expect(button(page,'发送录音')).toHaveCount(0)
+  expect(await calls()).toHaveLength(3)
 })

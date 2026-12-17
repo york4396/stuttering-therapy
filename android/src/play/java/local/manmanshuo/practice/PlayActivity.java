@@ -24,8 +24,9 @@ public final class PlayActivity extends PracticeActivity {
     private boolean checking;
     private boolean resumed;
 
-    @Override protected void addDistributionTools(WebView page) {
+    @Override protected NativeAudio.Transcriber addDistributionTools(WebView page) {
         page.addJavascriptInterface(new UpdateTools(), "ManmanPlay");
+        return null;
     }
 
     public final class UpdateTools {

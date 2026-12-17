@@ -34,24 +34,15 @@ public final class MainActivity extends PracticeActivity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        worker.execute(() -> {
-            // Only remove our own installer for the version now running.
-            File installed = cachedApk(BuildConfig.VERSION_CODE);
-            if (installed.isFile()) installed.delete();
-            // Retire only private copies left by the old on-device dialogue engine.
-            new File(getNoBackupFilesDir(),"qwen3-06b-bf1aba9c.litertlm").delete();
-            new File(getNoBackupFilesDir(),"qwen3-06b.part").delete();
-            File cache = new File(getCacheDir(),"qwen3-cache");
-            File[] files = cache.listFiles();
-            if (files != null) for (File file : files) file.delete();
-            cache.delete();
-        });
+        // Retry at startup if an earlier cleanup was interrupted.
+        worker.execute(() -> LegacyCleanup.run(getNoBackupFilesDir(),getCacheDir(),BuildConfig.VERSION_CODE));
     }
 
-    @Override protected void addDistributionTools(WebView page) {
+    @Override protected NativeAudio.Transcriber addDistributionTools(WebView page) {
         chat = new DeepSeekChat(this,page);
         page.addJavascriptInterface(chat,"ManmanChat");
         page.addJavascriptInterface(new Updates(), "ManmanUpdate");
+        return chat;
     }
 
     public final class Updates {

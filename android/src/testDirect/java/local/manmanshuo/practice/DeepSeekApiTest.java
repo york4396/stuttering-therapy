@@ -11,6 +11,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.net.URL;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.cert.Certificate;
@@ -129,6 +131,83 @@ public class DeepSeekApiTest {
             assertThrows(JSONException.class,()->req.api().reply(TEST_KEY,new JSONObject()));
             assertTrue(req.disconnected);
         }
+    }
+
+    @Test public void speechUsesOnlyOneBoundedWavAndReturnsTheTranscription() throws Exception {
+        for (int rate : new int[]{8000,16000,44100,48000}) {
+            Fake req = new Fake("/v1/tools/asr",200,"{\"text\":\" 我、我周五去。 \",\"duration_ms\":1000}");
+            short[] recording = new short[rate+10];
+            java.util.Arrays.fill(recording,0,rate,(short)-1234);
+            java.util.Arrays.fill(recording,rate,recording.length,(short)555);
+            SpeechUpload clip = new SpeechUpload(recording,rate,rate);
+            assertEquals("我、我周五去。",req.api().transcribe(TEST_KEY,clip));
+            assertEquals("POST",req.getRequestMethod());
+            assertEquals("Bearer "+TEST_KEY,req.getRequestProperty("Authorization"));
+            assertFalse(req.getInstanceFollowRedirects());
+            assertTrue(req.disconnected);
+            assertEquals(clip.length(),req.output.size());
+            String type = req.getRequestProperty("Content-Type");
+            assertTrue(type.startsWith("multipart/form-data; boundary="));
+            String boundary = type.substring(type.indexOf('=')+1);
+            String body = req.output.toString("ISO-8859-1");
+            assertTrue(body.startsWith("--"+boundary+"\r\nContent-Disposition: form-data; name=\"file\"; filename=\"speech.wav\"\r\nContent-Type: audio/wav\r\n\r\nRIFF"));
+            assertFalse(body.contains(TEST_KEY));
+            int start = body.indexOf("RIFF");
+            ByteBuffer wav = ByteBuffer.wrap(req.output.toByteArray()).order(ByteOrder.LITTLE_ENDIAN);
+            int hz = Math.min(16000,rate);
+            assertEquals("WAVEfmt ",body.substring(start+8,start+16));
+            assertEquals(36+2*hz,wav.getInt(start+4));
+            assertEquals(1,wav.getShort(start+20));
+            assertEquals(1,wav.getShort(start+22));
+            assertEquals(hz,wav.getInt(start+24));
+            assertEquals(16,wav.getShort(start+34));
+            assertEquals("data",body.substring(start+36,start+40));
+            assertEquals(hz*2,wav.getInt(start+40));
+            for (int j=0;j<hz;j++) assertEquals(-1234,wav.getShort(start+44+2*j));
+            assertEquals("\r\n--"+boundary+"--\r\n",body.substring(start+44+2*hz));
+        }
+    }
+
+    @Test public void twoMinuteSpeechFitsAndCancellationStopsTheWrite() throws Exception {
+        short[] pcm = new short[48000*120];
+        SpeechUpload clip = new SpeechUpload(pcm,pcm.length,48000);
+        assertTrue(clip.length()<8*1024*1024);
+        assertTrue(clip.length()>16000*120*2);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        assertThrows(InterruptedIOException.class,()->clip.write(out,()->{
+            if (out.size()>16384) throw new InterruptedIOException();
+        }));
+        assertTrue(out.size()<clip.length());
+        out.reset();
+        clip.write(out,()->{});
+        assertEquals(clip.length(),out.size());
+        // The last, partially filled interval must not read the unused tail of a clip.
+        SpeechUpload uneven = new SpeechUpload(new short[]{4,6,9,10},4,44100);
+        out.reset();
+        uneven.write(out,()->{});
+        assertEquals(uneven.length(),out.size());
+        assertThrows(IllegalArgumentException.class,()->new SpeechUpload(pcm,0,16000));
+        assertThrows(IllegalArgumentException.class,()->new SpeechUpload(pcm,16000*120+1,16000));
+        assertThrows(IllegalArgumentException.class,()->new SpeechUpload(pcm,1,0));
+    }
+
+    @Test public void speechRejectsInvalidResponsesAndNeverUsesRawErrorBodies() throws Exception {
+        SpeechUpload clip = new SpeechUpload(new short[]{1,2,3},3,16000);
+        for(int code : new int[]{301,400,401,402,408,413,429,503,504}) {
+            Fake req = new Fake("/v1/tools/asr",code,"private");
+            Exception e = assertThrows(DeepSeekApi.Rejected.class,()->req.api().transcribe(TEST_KEY,clip));
+            assertFalse(DeepSeekApi.speechProblem(e).contains("private"));
+            assertFalse(req.getInstanceFollowRedirects());
+            assertTrue(req.disconnected);
+        }
+        for (String body : new String[]{"{}","{\"text\":null}","{\"text\":[1]}"}) {
+            Fake req = new Fake("/v1/tools/asr",200,body);
+            assertThrows(JSONException.class,()->req.api().transcribe(TEST_KEY,clip));
+        }
+        DeepSeekApi api = new DeepSeekApi(address -> { throw new AssertionError("Unexpected call"); });
+        assertThrows(DeepSeekApi.Rejected.class,()->api.transcribe("",clip));
+        api.cancel();
+        assertThrows(InterruptedIOException.class,()->api.transcribe(TEST_KEY,clip));
     }
 
     @Test public void credentialSurvivesReloadOnlyWithTheSameWrappingKey() throws Exception {

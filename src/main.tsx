@@ -103,7 +103,7 @@ function App() {
         {page === 'history' && <History now={now} records={records} remove={erase}
           practice={() => navigate('home')}/>}
         <footer>
-          <span className="inline"><ShieldCheck size={15}/>记录和录音仅保存在本机</span>
+          <span className="inline"><ShieldCheck size={15}/>练习记录仅保存在本机</span>
         </footer>
       </main>}
     {panel === 'guide' && <Guide close={close}/>}

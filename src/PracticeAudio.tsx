@@ -51,7 +51,7 @@ function useSession(active:boolean,background:boolean) {
         setError(status==='cancelled'?'':status)
       }
     }
-    window.manmanTranscript=(id,text)=>recorder.current?.transcript(id,text)
+    window.manmanTranscript=(id,text,error)=>recorder.current?.transcript(id,text,error)
     return ()=>{
       ear.current=0
       delete window.manmanInput

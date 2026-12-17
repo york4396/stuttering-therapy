@@ -14,7 +14,7 @@ const problems: Record<string, string> = {
   silent: '录音没有声音。请检查手机的麦克风开关、耳机或其他正在录音的应用。',
   interrupted: '录音中断，请再试一次。',
   short: '录音太短了，请说完后再点停止。',
-  noText: '没能听清，尚未发送。可以重录或重试。',
+  noText: '没能识别出文字，可以重录或重试。',
   playError: '未能播放录音。请检查耳机或扬声器后重试。',
   volume: '请调高手机的媒体音量后重试。',
 }
@@ -73,12 +73,13 @@ export function AndroidAudio({ audio, slot, inactive, waiting, onText, onBusy, o
         actual.current=label
         setSource(label)
       },
-      transcript(id,text) {
+      transcript(id,text,problem) {
         if (token.current !== id || !id || current.current !== 'transcribing') return
         token.current = 0
         change('idle')
         if (active.current.inactive || capturedSlot.current!==active.current.slot)return
-        if(text.trim())active.current.onText?.(punctuateSpeech(text))
+        if(problem)setError(problem)
+        else if(text.trim())active.current.onText?.(punctuateSpeech(text))
         else setError('noText')
       },
       event(id,status,duration) {
@@ -117,6 +118,15 @@ export function AndroidAudio({ audio, slot, inactive, waiting, onText, onBusy, o
     setError('')
   }, [slot, inactive, monitor.background])
   useEffect(() => {
+    if (mode === 'transcribing') {
+      const id=token.current
+      const timeout=window.setTimeout(()=>{
+        if(current.current!=='transcribing'||token.current!==id)return
+        stop()
+        setError('语音识别超时，请检查网络后重试。')
+      },60000)
+      return ()=>window.clearTimeout(timeout)
+    }
     if (mode !== 'recording') return
     const started = performance.now()
     const timer = window.setInterval(() => setSeconds(Math.min(120, Math.floor((performance.now()-started)/1000))), 250)
@@ -150,14 +160,15 @@ export function AndroidAudio({ audio, slot, inactive, waiting, onText, onBusy, o
   const playing = mode === 'playing'
   const input=mode==='recording'?source:monitor.source
   const label=input?input+' · ':''
-  const hint = problems[error] || (mode === 'recording' ? label+'录音中，最长 2 分钟' :
+  const hint = problems[error] || error || (mode === 'recording' ? label+(onText?'点「发送」上传本段语音至 DeepSeek':'录音中，最长 2 分钟') :
     mode === 'requesting' ? '正在连接麦克风…' :
-    mode === 'transcribing' ? '正在识别并发送…' :
+    mode === 'transcribing' ? 'DeepSeek 正在识别语音…' :
     live==='starting' ? '正在连接耳机…' :
     live==='suspended' ? '回听结束后会恢复耳返。' :
+    clipMs&&onText&&!waiting ? '点「发送录音」上传本段语音至 DeepSeek' :
     live==='on' ? label+(clipMs&&!waiting?'耳返中 · 录音 '+elapsed(Math.ceil(clipMs/1000)):'仅耳返，未录音') :
     clipMs ? [clipSources[slot],'录音 '+elapsed(Math.ceil(clipMs/1000))].filter(Boolean).join(' · ') :
-    onText ? '说完点「发送」，自动转成文字。' : audio.listen ? '使用耳返前请戴好耳机，先调低音量。' : '录音可选，仅在本机回听。')
+    onText ? '点「发送」上传本段语音至 DeepSeek。' : audio.listen ? '使用耳返前请戴好耳机，先调低音量。' : '录音可选，仅在本机回听。')
   return <div className="audio-tools" hidden={inactive||(waiting&&live==='off'&&!earError)}>
     <div className="audio-row native-row">
       {audio.listen&&<button className="secondary ear-button" aria-pressed={live!=='off'}
@@ -191,7 +202,7 @@ export function AndroidAudio({ audio, slot, inactive, waiting, onText, onBusy, o
     {earError&&<p role="alert" className="small">{problems[earError]||problems.headphones}</p>}
     {(error==='denied'||earError==='denied')&&<button className="text-button" onClick={()=>audio.settings()}>打开应用设置</button>}
     {!waiting&&mode==='idle'&&clipMs>0&&<div className="clip-actions">
-      {onText&&<button className="text-button link" onClick={()=>begin('transcribing')}>{error==='noText'?'重试发送':'发送录音'}</button>}
+      {onText&&<button className="text-button link" onClick={()=>begin('transcribing')}>{error?'重试发送':'发送录音'}</button>}
       {audio.sampleChunk&&onSample&&<PickSample key={slot+'-'+clipMs} get={()=>nativeSample(slot)} selected={selected} select={onSample}/>}
     </div>}
   </div>

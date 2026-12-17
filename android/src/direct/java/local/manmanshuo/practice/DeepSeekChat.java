@@ -20,7 +20,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /** Direct build only. The bundled page can see configuration status, never the API key. */
-public final class DeepSeekChat {
+public final class DeepSeekChat implements NativeAudio.Transcriber {
     private final Activity activity;
     private final WebView page;
     private final ChatKey key;
@@ -28,6 +28,8 @@ public final class DeepSeekChat {
     private AlertDialog dialog;
     private DeepSeekApi verifying;
     private DeepSeekApi pending;
+    private DeepSeekApi speech;
+    private int speechId;
     private boolean closed;
 
     DeepSeekChat(Activity activity, WebView page) {
@@ -48,7 +50,7 @@ public final class DeepSeekChat {
     }
 
     private void showSettings() {
-        if (closed || dialog != null || pending != null || activity.isFinishing()) return;
+        if (closed || dialog != null || pending != null || speech != null || activity.isFinishing()) return;
         boolean configured = key.present();
         EditText field = new EditText(activity);
         field.setSingleLine(true);
@@ -60,7 +62,7 @@ public final class DeepSeekChat {
         int pad = (int)(22 * activity.getResources().getDisplayMetrics().density);
         AlertDialog prompt = new AlertDialog.Builder(activity)
             .setTitle(configured ? "管理 DeepSeek 密钥" : "启用 DeepSeek 对话")
-            .setMessage("验证时查询账户余额，密钥加密保存在本机。启用后每次发送会将场景和这段在线对话的文字交给 DeepSeek，按量计费。录音不会上传。\n\n平台可能将去标识化后的内容用于训练，请用虚构信息练习。")
+            .setMessage("验证时查询账户余额，密钥加密保存在本机。点「发送」时，本次回答的录音会上传给 DeepSeek 转写，再发送场景和在线对话文字生成回复。两项分别计费。朗读录音和笔记不上传。\n\n平台可能将去标识化后的内容用于训练，请用虚构信息练习。")
             .setPositiveButton("验证并启用",null)
             .setNegativeButton("取消",null)
             .setNeutralButton(configured ? "移除密钥" : "获取密钥",(d,which) -> {
@@ -131,6 +133,47 @@ public final class DeepSeekChat {
         });
     }
 
+    // NativeAudio calls this on the UI thread, only for an explicitly sent answer.
+    @Override public void start(int id, short[] pcm, int count, int rate) {
+        if (closed || id <= 0) return;
+        if (dialog != null || !key.present()) {
+            transcript(id,"","请先配置 DeepSeek 密钥。");
+            return;
+        }
+        cancelSpeech(0);
+        DeepSeekApi call = new DeepSeekApi();
+        speech = call;
+        speechId = id;
+        work.execute(() -> {
+            try {
+                String text = call.transcribe(key.read(),new SpeechUpload(pcm,count,rate));
+                finishSpeech(call,id,text,"");
+            } catch (Exception e) {
+                finishSpeech(call,id,"",DeepSeekApi.speechProblem(e));
+            }
+        });
+    }
+
+    private void finishSpeech(DeepSeekApi call, int id, String text, String error) {
+        activity.runOnUiThread(() -> {
+            if (closed || speech != call || activity.isDestroyed()) return;
+            speech = null;
+            transcript(id,text,error);
+        });
+    }
+
+    private void transcript(int id, String text, String error) {
+        page.evaluateJavascript("window.manmanTranscript?.(" + id + "," + JSONObject.quote(text)
+            + "," + JSONObject.quote(error) + ")",null);
+    }
+
+    @Override public void cancelSpeech(int id) {
+        if (speech != null && (id==0 || speechId==id)) {
+            speech.cancel();
+            speech = null;
+        }
+    }
+
     @JavascriptInterface public void reply(int id, String scene, String history, String answer, boolean alternative) {
         activity.runOnUiThread(() -> {
             if (closed || id <= 0 || pending != null || dialog != null) return;
@@ -164,6 +207,7 @@ public final class DeepSeekChat {
 
     void close() {
         closed = true;
+        cancelSpeech(0);
         cancel();
         if (verifying != null) verifying.cancel();
         if (dialog != null) dialog.dismiss();

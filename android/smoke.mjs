@@ -10,6 +10,9 @@ if (expected) {
   assert.ok(dex.includes(expected), '更新地址与目标仓库不一致')
   assert.ok(dex.includes('https://api.deepseek.com'))
   assert.ok(dex.includes('AndroidKeyStore'))
+  assert.ok(dex.includes('/v1/tools/asr'))
+  assert.ok(dex.includes('multipart/form-data'))
+  assert.ok(!dex.includes('com/k2fsa/sherpa') && !dex.includes('com/google/ai/edge/litertlm'))
   assert.ok(!dex.includes('huggingface.co/litert-community/'))
 }
 if (play || expected) {
@@ -19,14 +22,8 @@ if (play || expected) {
   if (!play) assert.ok(permissions.includes('android.permission.INTERNET'))
 }
 const entries = execFileSync('unzip', ['-Z1',file], {encoding:'utf8'}).split('\n')
-for (const name of ['model.int8.onnx','tokens.txt']) {
-  assert.ok(entries.includes('assets/asr/'+name), 'Missing voice asset '+name)
-}
-assert.equal(entries.some(name=>name.startsWith('assets/mandarin/')),false)
-assert.ok(!entries.some(name=>name.includes('litertlm') || name.endsWith('.litertlm')))
-for (const abi of ['arm64-v8a','armeabi-v7a','x86_64','x86']) {
-  assert.ok(entries.includes('lib/'+abi+'/libsherpa-onnx-jni.so'), 'Missing voice runtime '+abi)
-}
+assert.ok(!entries.some(name=>/^(assets\/(asr|mandarin)\/)|sherpa|onnx|litertlm|qwen|\.gguf/i.test(name)),
+  'Offline model or inference runtime is still packaged')
 const html = execFileSync('unzip', ['-p',file,'assets/index.html'], {encoding:'utf8',maxBuffer:8e6})
 assert.match(html, /Content-Security-Policy" content="default-src 'none'/)
 const browser = await chromium.launch({channel:'chrome'})
@@ -39,7 +36,10 @@ try {
   await p.addInitScript(({isPlay, direct})=>{
     window.ManmanAudio = {
       forget(){},
-      transcribe(token) { window.manmanTranscript(token,'加点辣椒') },
+      transcribe(token,slot) {
+        if (!direct || !window.configured || slot!==4) throw Error('Unexpected speech upload')
+        window.manmanTranscript(token,'加点辣椒。')
+      },
       silence(){},
       record(token,slot) {
         window.recordSlot = slot
@@ -189,8 +189,16 @@ try {
   assert.equal(await p.getByRole('button',{name:'给点思路'}).count(),0)
   assert.equal(await p.getByRole('button',{name:'练习选项'}).count(),0)
   for(let i=1;i<=2;i++) {
-    await click('语音回答')
-    await click('发送')
+    if(expected) {
+      await click('语音回答')
+      assert.equal(await p.evaluate(()=>window.recordSlot),4)
+      assert.match(await p.locator('.audio-tools [role=status]').innerText(),/上传本段语音至 DeepSeek/)
+      await click('发送')
+    } else {
+      await click('输入回答')
+      await p.getByLabel('我的回答').fill('加点辣椒。')
+      await click('继续聊')
+    }
     assert.equal(await p.getByLabel('我的回答').count(),0)
     assert.equal(await p.locator('.mine').count(),i)
     assert.equal(await p.locator('.mine').last().innerText(),'加点辣椒。')
@@ -225,7 +233,7 @@ try {
   assert.match(await p.evaluate(()=>window.saved),/分句朗读/)
   assert.match(await p.evaluate(()=>window.saved),/今日练习/)
   assert.deepEqual(errors,[])
-  console.log('APK OK: ASR assets, 493 sets, storage, simulated transcription, permission, recording, replay, cleanup, export, '+(play?'Play update bridge':expected?'in-app update bridge':'no Play controls'))
+  console.log('APK OK: no local models, 493 sets, storage, simulated conversation, permission, recording, replay, cleanup, export, '+(play?'Play update bridge':expected?'in-app update bridge':'no Play controls'))
 } finally {
   await browser.close()
 }

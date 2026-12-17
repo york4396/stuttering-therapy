@@ -5,7 +5,6 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.content.res.AssetManager;
 import android.media.AudioAttributes;
 import android.media.AudioDeviceInfo;
 import android.media.AudioFormat;
@@ -19,10 +18,6 @@ import android.provider.Settings;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 
-import com.k2fsa.sherpa.onnx.OfflineRecognizer;
-import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig;
-import com.k2fsa.sherpa.onnx.OfflineStream;
-import org.json.JSONObject;
 import java.util.concurrent.ConcurrentHashMap;
 import android.util.Base64;
 import java.util.Map;
@@ -37,13 +32,16 @@ public final class NativeAudio {
     private static final int MAX_SECONDS = 120;
     private final Activity activity;
     private final WebView browser;
-    private final AssetManager assets;
+    // Keep reading clips and the live ear monitor outside the upload path.
+    private static final int ANSWER_SLOT = 4;
+    interface Transcriber {
+        void start(int id, short[] pcm, int count, int rate);
+        void cancelSpeech(int id);
+    }
+    private final Transcriber speech;
     private final AudioManager manager;
     private final ExecutorService processing = Executors.newSingleThreadExecutor();
     private final ExecutorService microphone = Executors.newSingleThreadExecutor();
-    private final ExecutorService transcription = Executors.newSingleThreadExecutor();
-    private OfflineRecognizer recognizer; // Only touched by transcription worker
-    private volatile int analysis;
     private final Map<Integer,Clip> clips = new ConcurrentHashMap<>();
     private int epoch;
     private volatile int generation;
@@ -53,10 +51,10 @@ public final class NativeAudio {
     private boolean closed;
     private boolean foreground;
 
-    NativeAudio(Activity activity, WebView browser) {
+    NativeAudio(Activity activity, WebView browser, Transcriber speech) {
         this.activity = activity;
         this.browser = browser;
-        assets = activity.getAssets();
+        this.speech = speech;
         manager = (AudioManager) activity.getSystemService(Context.AUDIO_SERVICE);
     }
 
@@ -108,56 +106,16 @@ public final class NativeAudio {
     @JavascriptInterface public void transcribe(int id, int slot) {
         activity.runOnUiThread(() -> {
             Clip clip = clips.get(slot);
-            if (closed || !foreground || clip == null) { event(id,"noText"); return; }
-            analysis = id;
-            transcription.execute(() -> {
-                StringBuilder transcript = new StringBuilder();
-                try {
-                    if (analysis != id) return;
-                    if (recognizer == null) {
-                        OfflineRecognizerConfig config = new OfflineRecognizerConfig();
-                        config.getModelConfig().setNumThreads(2);
-                        config.getModelConfig().getZipformerCtc().setModel("asr/model.int8.onnx");
-                        config.getModelConfig().setTokens("asr/tokens.txt");
-                        recognizer = new OfflineRecognizer(assets, config);
-                    }
-                    // Bound decoder memory even when a speaker takes their time.
-                    for (int start = 0; start < clip.count && analysis == id; ) {
-                        int end = Math.min(clip.count, start + 20 * clip.rate);
-                        if (end < clip.count) end = quietBoundary(clip, end);
-                        float[] samples = new float[end-start];
-                        for (int i=0; i<samples.length; ++i) samples[i] = clip.pcm[start+i] / 32768f;
-                        OfflineStream stream = recognizer.createStream();
-                        try {
-                            stream.acceptWaveform(samples, clip.rate);
-                            recognizer.decode(stream);
-                            transcript.append(recognizer.getResult(stream).getText().trim());
-                        } finally { stream.release(); }
-                        start = end;
-                    }
-                } catch (RuntimeException | LinkageError e) {
-                    transcript.setLength(0);
-                }
-                activity.runOnUiThread(() -> {
-                    if (analysis != id || closed || activity.isDestroyed()) return;
-                    analysis = 0;
-                    String result = transcript.toString().trim();
-                    if (result.isEmpty()) { event(id,"noText"); return; }
-                    browser.evaluateJavascript("window.manmanTranscript?.(" + id + "," + JSONObject.quote(result) + ")", null);
-                });
-            });
+            if (closed || !foreground || speech == null || slot != ANSWER_SLOT || clip == null) {
+                event(id,"noText");
+                return;
+            }
+            speech.start(id,clip.pcm,clip.count,clip.rate);
         });
     }
 
-    private static int quietBoundary(Clip clip, int end) {
-        long best = Long.MAX_VALUE;
-        int step = clip.rate / 10, split = end;
-        for (int i=end-step; i>=end-4*clip.rate; i-=step) {
-            long energy = 0;
-            for (int j=0; j<step; j++) energy += Math.abs((int)clip.pcm[i+j]);
-            if (energy < best) { best = energy; split = i + step / 2; }
-        }
-        return split;
+    private void stopSpeech() {
+        if (speech != null) speech.cancelSpeech(0);
     }
 
     private boolean output(Clip sound, int task) {
@@ -238,7 +196,7 @@ public final class NativeAudio {
     }
 
     @JavascriptInterface public void record(int id, int slot) {
-        if(slot<0 || slot>3)return;
+        if(slot<0 || slot>ANSWER_SLOT)return;
         request(new CaptureSession.Request(id,slot,0));
     }
 
@@ -486,7 +444,7 @@ public final class NativeAudio {
 
     @JavascriptInterface public void stop(int id) {
         activity.runOnUiThread(() -> {
-            if(id==analysis)analysis=0;
+            if(speech!=null) speech.cancelSpeech(id);
             if(permissionRequest!=null && id==permissionRequest.id)permissionRequest=null;
             if(capture!=null)capture.stop(id);
         });
@@ -495,7 +453,7 @@ public final class NativeAudio {
 
     @JavascriptInterface public void forget(int slot) {
         activity.runOnUiThread(() -> {
-            analysis = 0;
+            stopSpeech();
             stopOutput();
             clips.remove(slot);
         });
@@ -511,7 +469,7 @@ public final class NativeAudio {
         if(permissionRequest!=null && !permissionRequest.live())permissionRequest=null;
         epoch++;
         if(capture!=null)capture.stopRecording();
-        analysis = 0;
+        stopSpeech();
         clips.clear();
     }
 
@@ -531,6 +489,7 @@ public final class NativeAudio {
 
     void pause() {
         foreground = false;
+        stopSpeech();
         stopOutput();
         if (capture!=null) {
             CaptureSession.Request ear=capture.monitor, rec=capture.recording;
@@ -548,8 +507,6 @@ public final class NativeAudio {
         closed = true;
         discard();
         microphone.shutdown();
-        transcription.execute(() -> { if (recognizer != null) recognizer.release(); });
-        transcription.shutdown();
         processing.shutdown();
     }
 }

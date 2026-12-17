@@ -59,17 +59,26 @@ final class DeepSeekApi {
     }
 
     boolean available(String key) throws IOException, JSONException {
-        return request(key,null).getBoolean("is_available");
+        return request(key,"/user/balance",null,0,null).getBoolean("is_available");
     }
 
     String reply(String key, JSONObject payload) throws IOException, JSONException {
-        JSONObject choice = request(key,payload).getJSONArray("choices").getJSONObject(0);
+        byte[] bytes = payload.toString().getBytes(StandardCharsets.UTF_8);
+        JSONObject choice = request(key,"/chat/completions","application/json; charset=utf-8",
+            bytes.length,out -> out.write(bytes)).getJSONArray("choices").getJSONObject(0);
         if (!"stop".equals(choice.optString("finish_reason"))) throw new JSONException("Incomplete reply");
         JSONObject message = choice.getJSONObject("message");
         Object value = message.opt("content");
         if (!(value instanceof String) || !"assistant".equals(message.optString("role")) ||
                 ((String)value).trim().isEmpty()) throw new JSONException("No reply");
         return ((String)value).trim();
+    }
+
+    String transcribe(String key, SpeechUpload clip) throws IOException, JSONException {
+        JSONObject response = request(key,"/v1/tools/asr",clip.type(),clip.length(),out -> clip.write(out,this::check));
+        Object text = response.opt("text");
+        if (!(text instanceof String)) throw new JSONException("Invalid transcript");
+        return ((String)text).trim();
     }
 
     static final class Rejected extends IOException {
@@ -94,6 +103,17 @@ final class DeepSeekApi {
         return "无法读取密钥，请重新配置。";
     }
 
+    static String speechProblem(Exception error) {
+        if (error instanceof Rejected) {
+            switch (((Rejected)error).status) {
+                case 400: case 413: return "这段录音无法识别，请尝试重录一段短一些的回答。";
+                case 408: case 504: return "语音识别超时，请重试。";
+            }
+        }
+        if (error instanceof JSONException) return "没有收到识别结果，请重试。";
+        return problem(error);
+    }
+
     interface Transport { HttpsURLConnection open(String address) throws IOException; }
     private final Transport transport;
 
@@ -104,27 +124,29 @@ final class DeepSeekApi {
         if (cancelled || Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
     }
 
-    private JSONObject request(String key, JSONObject body) throws IOException, JSONException {
+    private interface Body { void write(OutputStream out) throws IOException; }
+
+    private JSONObject request(String key, String endpoint, String type, int length, Body body)
+            throws IOException, JSONException {
         if (!validKey(key)) throw new Rejected(401);
         check();
-        HttpsURLConnection net = transport.open(BASE + (body == null ? "/user/balance" : "/chat/completions"));
+        HttpsURLConnection net = transport.open(BASE + endpoint);
         active = net;
         try {
             check();
             net.setInstanceFollowRedirects(false);
             net.setUseCaches(false);
             net.setConnectTimeout(8000);
-            net.setReadTimeout(body == null ? 10000 : 22000);
+            net.setReadTimeout(body == null ? 10000 : endpoint.equals("/v1/tools/asr") ? 40000 : 22000);
             net.setRequestProperty("Authorization","Bearer " + key);
             net.setRequestProperty("Accept","application/json");
             if (body != null) {
-                byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
                 net.setRequestMethod("POST");
-                net.setRequestProperty("Content-Type","application/json; charset=utf-8");
+                net.setRequestProperty("Content-Type",type);
                 net.setDoOutput(true);
-                net.setFixedLengthStreamingMode(bytes.length);
+                net.setFixedLengthStreamingMode(length);
                 check();
-                try (OutputStream out = net.getOutputStream()) { check(); out.write(bytes); }
+                try (OutputStream out = net.getOutputStream()) { check(); body.write(out); }
             }
             check();
             int code = net.getResponseCode();

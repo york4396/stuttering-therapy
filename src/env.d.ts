@@ -32,7 +32,7 @@ interface Window {
     clear: () => void
     settings: () => void
   }
-  manmanTranscript?: (token:number, text:string) => void
+  manmanTranscript?: (token:number, text:string, error?:string) => void
   manmanInput?: (token:number, source:string)=>void
   manmanAudioEvent?: (token: number, state: string, durationMs: number) => void
   manmanBack?: () => boolean

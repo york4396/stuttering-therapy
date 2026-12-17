@@ -1,4 +1,4 @@
-// The offline recognizer usually emits plain Chinese. Add punctuation only to
+// Leave complete transcripts intact. Add punctuation only to unfinished
 // speech, without treating hesitations, repeated words or numbers as breaks.
 const terminal = /[。！？!?…]$/u
 const greeting = /^(大家好|早上好|早安|下午好|晚上好|您好|你好|喂|好的|好啊|没问题|没关系|不好意思|打扰一下|对不起|谢谢您|谢谢你|谢谢)(?=我|咱|你|您|想|请|麻烦|可以|能|帮|这|那|今天|明天|现在|刚才|有|去|要|不用|不需要|再见|等一下)/u

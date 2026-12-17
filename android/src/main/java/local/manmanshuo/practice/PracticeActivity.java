@@ -42,7 +42,6 @@ public abstract class PracticeActivity extends Activity {
         settings.setBlockNetworkLoads(true);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         browser.addJavascriptInterface(new OfflineTools(), "ManmanAndroid");
-        addDistributionTools(browser);
         browser.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
@@ -54,7 +53,7 @@ public abstract class PracticeActivity extends Activity {
                 return true;
             }
         });
-        audio = new NativeAudio(this, browser);
+        audio = new NativeAudio(this, browser, addDistributionTools(browser));
         browser.addJavascriptInterface(audio, "ManmanAudio");
         try (InputStream in = getAssets().open("index.html"); ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
             byte[] buf = new byte[16384];
@@ -67,7 +66,7 @@ public abstract class PracticeActivity extends Activity {
         }
     }
 
-    protected abstract void addDistributionTools(WebView page);
+    protected abstract NativeAudio.Transcriber addDistributionTools(WebView page);
 
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(code, permissions, grants);
