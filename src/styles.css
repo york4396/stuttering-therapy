@@ -419,10 +419,14 @@ textarea { margin-top: 12px; border-radius: 14px; width: 100%; border: 1px solid
 .rhythm-options { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); gap: 4px; background:#edf2ee; padding:4px; border-radius:15px }
 .rhythm-options button { padding: 9px 0; line-height: 22px; font-size: 15px; border-radius: 12px; white-space: nowrap }
 .rhythm-options button[aria-pressed=true] { font-weight: 600; color: var(--deep); background:white; box-shadow:0 1px 4px #19392f18 }
-.passage { position:relative; padding-top:30px; align-items:stretch; margin-top:14px }
+.practice-card .prompt.passage { padding-top:6px; align-items:stretch; justify-content:flex-start; gap:2px; margin-top:14px }
 .passage .sentence,.passage .sentence.longer { text-align:left; font-weight:500; line-height:1.95; font-size:clamp(19px, 4.6vw, 23px); letter-spacing:.025em }
 .passage .slash { color:#519782; font-weight:400; font-size:.9em }
-.reading-count { position:absolute; top:8px; right:16px; color:#527466; font-size:12px }
+.passage-heading { display:flex; align-items:center; justify-content:space-between; min-height:26px }
+.reading-count { color:#527466; font-size:13px }
+.passage-toggle { display:inline-flex; align-items:center; gap:3px; color:var(--accent); font-size:14px; font-weight:600; min-height:40px; padding:0 3px 0 10px }
+.passage-toggle[aria-expanded=true] svg { transform:rotate(180deg) }
+.reading-actions { display:flex; justify-content:flex-end }
 .passage .inline { justify-content:center }
 .conversation { border-top:1px solid var(--line); padding-top:10px }
 .conversation-heading { flex-wrap:wrap }

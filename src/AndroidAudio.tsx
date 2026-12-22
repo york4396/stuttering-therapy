@@ -16,7 +16,6 @@ const problems: Record<string, string> = {
   short: '录音太短了，请说完后再点停止。',
   noText: '没能识别出文字，可以重录或重试。',
   playError: '未能播放录音。请检查耳机或扬声器后重试。',
-  volume: '请调高手机的媒体音量后重试。',
 }
 
 export type AudioProps = {
@@ -146,7 +145,7 @@ export function AndroidAudio({ audio, slot, inactive, waiting, onText, onBusy, o
       setSource(actual.current)
       audio.record(id,slot)
     }
-    if (next === 'playing') {monitor.holdForReplay();audio.replay(id,slot)}
+    if (next === 'playing') audio.replay(id,slot,monitor.holdForReplay())
     if (next === 'transcribing') audio.transcribe(id,slot)
   }
   function remove() {

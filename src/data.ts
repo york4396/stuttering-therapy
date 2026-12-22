@@ -44,9 +44,11 @@ export function useDate() {
     const refresh = () => setDate(new Date())
     const timer = window.setInterval(refresh, 20000)
     document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('pageshow', refresh)
     return () => {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('pageshow', refresh)
     }
   }, [])
   return date

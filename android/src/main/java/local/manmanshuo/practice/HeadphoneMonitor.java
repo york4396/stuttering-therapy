@@ -15,12 +15,12 @@ import java.util.Arrays;
 /** Optional mic monitoring on the capture worker. Never intentionally select a loudspeaker. */
 final class HeadphoneMonitor implements AutoCloseable {
     private AudioTrack track;
-    private short[] delayed;
+    private final Signal signal;
     private final int rate;
     private int outputId;
     private final short[] block;
-    private int cursor;
     private volatile boolean disconnected;
+    private long stalledSince;
     private final AudioRouting.OnRoutingChangedListener listener = routing -> {
         if (!matches(routing.getRoutedDevice())) {
             disconnected=true;
@@ -54,7 +54,7 @@ final class HeadphoneMonitor implements AutoCloseable {
         }
         if(selected==null)throw new IllegalStateException();
         outputId=selected.getId();
-        delayed=new short[delaySamples(rate,ms)];
+        signal=new Signal(rate,ms);
         block=new short[rate/100];
         int min=AudioTrack.getMinBufferSize(rate,AudioFormat.CHANNEL_OUT_MONO,AudioFormat.ENCODING_PCM_16BIT);
         track=new AudioTrack.Builder()
@@ -91,15 +91,33 @@ final class HeadphoneMonitor implements AutoCloseable {
         }
         return cursor;
     }
-    void write(short[] data,int count,int ms){
-        if(disconnected || !matches(track.getRoutedDevice()))throw new IllegalStateException();
-        int target=delaySamples(rate,ms);
-        if(delayed.length!=target){
-            Arrays.fill(delayed,(short)0);
-            delayed=new short[target];
+    // Both sources use one headphone stream. While replaying, discard live input
+    // and any queued delay so no speech from the previous turn can leak through.
+    static final class Signal {
+        private final int rate;
+        private short[] ring;
+        private int cursor;
+        Signal(int rate,int ms){
+            this.rate=rate;
+            ring=new short[delaySamples(rate,ms)];
+        }
+        void clear(){
+            Arrays.fill(ring,(short)0);
             cursor=0;
         }
-        cursor=copy(data,0,block,count,delayed,cursor);
+        void render(short[] input,short[] output,int count,int ms,HeadsetReplay replay){
+            int target=replay==null?delaySamples(rate,ms):0;
+            if(ring.length!=target) {
+                clear();
+                ring=new short[target];
+            }
+            if(replay!=null)replay.fill(output,count,rate);
+            else cursor=copy(input,0,output,count,ring,cursor);
+        }
+    }
+    int write(short[] data,int count,int ms,HeadsetReplay replay){
+        if(disconnected || !matches(track.getRoutedDevice()))throw new IllegalStateException();
+        signal.render(data,block,count,ms,replay);
         // Retry short writes without holding up microphone capture indefinitely.
         int written=0;
         long deadline=SystemClock.elapsedRealtime()+8;
@@ -110,6 +128,10 @@ final class HeadphoneMonitor implements AutoCloseable {
             if(SystemClock.elapsedRealtime()>=deadline)break;
             if(n==0)SystemClock.sleep(1);
         }
+        if(written>0)stalledSince=0;
+        else if(stalledSince==0)stalledSince=SystemClock.elapsedRealtime();
+        else if(SystemClock.elapsedRealtime()-stalledSince>3000)throw new IllegalStateException();
+        return written;
     }
     @Override public void close(){
         try{
@@ -117,7 +139,7 @@ final class HeadphoneMonitor implements AutoCloseable {
             track.pause();
             track.flush();
         }catch(RuntimeException ignored){}finally{track.release();}
-        Arrays.fill(delayed,(short)0);
+        signal.clear();
         Arrays.fill(block,(short)0);
     }
 }

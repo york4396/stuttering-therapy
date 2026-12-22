@@ -56,7 +56,7 @@ try {
         if(window.ear===token)window.ear=0
         else window.manmanAudioEvent(token,'ready',1600)
       },
-      replay(token,slot) { window.replaySlot=slot; window.replayId = token },
+      replay(token,slot,monitor) { window.playbackEar=monitor; window.replaySlot=slot; window.replayId = token },
       clearClips(){ window.clipResets=(window.clipResets||0)+1 },
       clear(){ window.ear=0; window.cleared = true },
       settings(){ window.openSettings = true },
@@ -115,7 +115,7 @@ try {
   await click('完成')
   await click('练习库')
   await click('查找素材')
-  assert.equal(await p.getByRole('status').innerText(),'共 493 组')
+  assert.equal(await p.getByRole('status').innerText(),'共 583 组')
   await p.evaluate(()=>window.manmanBack())
   await p.getByRole('dialog').waitFor({state:'hidden',timeout:1800})
   await p.locator('.library-card').filter({hasText:'分句朗读'}).click()
@@ -183,6 +183,13 @@ try {
   const reading=await p.locator('.choose-material').innerText()
   assert.equal(await p.locator('.session-top').innerText(),'退出练习')
   assert.doesNotMatch(await p.locator('.material-details').innerText(),/\d\s*\/\s*\d/)
+  assert.ok(await p.locator('.passage').getByRole('button',{name:'展开全文'}).isVisible())
+  await click('录音回听')
+  await p.getByRole('button',{name:/停止录音/}).click()
+  await click('播放录音')
+  assert.equal(await p.evaluate(()=>window.playbackEar),ear)
+  await p.evaluate(()=>window.manmanAudioEvent(window.replayId,'ended',0))
+  assert.equal(await p.evaluate(()=>window.ear),ear)
   await click('进入对话')
   const opening=await p.locator('.theirs').innerText()
   assert.doesNotMatch(await p.locator('.conversation').innerText(),/改用预设|上传本段语音/)
@@ -235,7 +242,7 @@ try {
   assert.match(await p.evaluate(()=>window.saved),/分句朗读/)
   assert.match(await p.evaluate(()=>window.saved),/今日练习/)
   assert.deepEqual(errors,[])
-  console.log('APK OK: no local models, 493 sets, storage, simulated conversation, permission, recording, replay, cleanup, export, '+(play?'Play update bridge':expected?'in-app update bridge':'no Play controls'))
+  console.log('APK OK: no local models, 583 sets, storage, simulated conversation, permission, recording, replay, cleanup, export, '+(play?'Play update bridge':expected?'in-app update bridge':'no Play controls'))
 } finally {
   await browser.close()
 }

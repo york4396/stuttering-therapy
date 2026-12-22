@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Check, Search, ChevronRight, X } from 'lucide-react'
 import { exercises } from './content'
-import { themes, classics, dayIndex, dailyCount } from './materials'
+import { themes, classics, dayIndex, dailyCount, practiceOrder } from './materials'
 import { Art, Modal } from './ui'
 
 const catalog = Object.entries(exercises).flatMap(([id, exercise]) => exercise.materials.map((material,index) => ({
@@ -10,22 +10,25 @@ const catalog = Object.entries(exercises).flatMap(([id, exercise]) => exercise.m
 })))
 
 type Props = {
-  lesson?: string; active?: number; paired?:boolean
+  lesson?: string; active?: number; paired?:boolean; date?:Date
   close: () => void
   choose: (id: string, index: number) => void
 }
 
-export function MaterialPicker({lesson,active,paired,close,choose}: Props) {
+export function MaterialPicker({lesson,active,paired,date=new Date(),close,choose}: Props) {
   const [topic,setTopic] = useState('')
   const [filter,setFilter] = useState(lesson || '')
   const [query,setQuery] = useState('')
   const [limit,setLimit] = useState(30)
-  const daily = dayIndex(new Date())
+  const daily = dayIndex(date)
+  const count=paired?dailyCount:filter?exercises[filter].materials.length:Math.max(...Object.values(exercises).map(e=>e.materials.length))
+  const rank:number[]=[]
+  practiceOrder(date,count).forEach((index,i)=>{rank[index]=i})
   const terms = query.trim().split(/\s+/)
   const matches = catalog.filter(item =>
     (!paired || item.index<dailyCount) && (!filter || item.id === filter) && (!topic || item.material.topic === topic) &&
     terms.every(word => item.text.includes(word) || item.material.topic === word)
-  ).sort((a,b) => Number(b.index === daily) - Number(a.index === daily) || a.index - b.index)
+  ).sort((a,b) => rank[a.index] - rank[b.index])
   function sample(preview: string, prompts: string[]) {
     const term = terms.find(word => word && !preview.includes(word) && prompts.some(p => p.includes(word)))
     return term ? prompts.find(p => p.includes(term)) : preview

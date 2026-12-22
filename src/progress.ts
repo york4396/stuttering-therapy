@@ -21,7 +21,7 @@ export function clearProgress() {
   try { storage().removeItem(key) } catch { /* Storage may be disabled. */ }
 }
 export function saveProgress(progress:Progress) {
-  try { storage().setItem(key,JSON.stringify(progress)) } catch { /* In-memory state still works. */ }
+  try { storage().setItem(key,JSON.stringify({...progress,pairedCount:dailyCount})) } catch { /* In-memory state still works. */ }
 }
 function valid(p:Progress) {
   if(!p || !Object.hasOwn(exercises,p.id) || typeof p.daily!=='boolean')return false
@@ -51,6 +51,13 @@ export function restoreProgress():Progress|undefined {
     const progress=JSON.parse(stored)
     // Resume an unfinished practice paused by an older version.
     if(progress?.phase==='paused')progress.phase='active'
+    // The classic and dialogue-only items follow the paired scenes in each list.
+    // Preserve their original positions when an upgrade adds more pairs.
+    const previous=progress?.pairedCount??90
+    if(Number.isInteger(previous)&&previous>0&&previous<dailyCount){
+      if(progress.stage!==0&&progress.stage!==4&&progress.index>=previous)progress.index+=dailyCount-previous
+      if(progress.previousScene>=previous)progress.previousScene+=dailyCount-previous
+    }
     if(valid(progress))return progress
   } catch { /* Ignore unavailable or damaged drafts without touching history. */ }
   clearProgress()

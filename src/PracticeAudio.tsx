@@ -72,11 +72,11 @@ function useSession(active:boolean,background:boolean) {
       setEnabled(false)
       setError('')
     }
-    if(!active||!enabled||playing||background||!audio?.listen) {
+    if(!active||!enabled||background||!audio?.listen) {
       stopStream()
       return
     }
-    if(!ear.current){
+    if(!playing&&!ear.current){
       setSource('')
       ear.current=nextAudioId()
       audio.listen(ear.current,delay)
@@ -91,11 +91,10 @@ function useSession(active:boolean,background:boolean) {
     saveDelay(value)
     if(ear.current)audio?.setDelay?.(ear.current,value)
   }
-  // Release Bluetooth duplex before media playback. Resume only if the user
-  // still wants monitoring and this practice is still active.
+  // Keep the existing output device while native playback replaces the mic signal.
   function holdForReplay() {
-    stopStream()
     setPlaying(true)
+    return ear.current
   }
   const live=!enabled?'off':playing?'suspended':listening?'on':'starting'
   return {recorder,live,delay,setDelay,source,error,toggle,holdForReplay,setPlaying,background}

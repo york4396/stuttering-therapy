@@ -3,6 +3,7 @@ import { markPhrases } from '../src/phrasing'
 import { cleanReply,followup } from '../src/followup'
 import { modelHistory } from '../src/chatContext'
 import { exercises } from '../src/content'
+import { dailyCount } from '../src/materials'
 import { initialChoice,openings,outings } from '../src/path'
 
 const button=(p:Page,name:string)=>p.getByRole('button',{name,exact:true})
@@ -127,7 +128,7 @@ test('short words and couplets have different boundaries and the dialogue has a 
   expect(cleanReply('请提供验证码？',lines,'谢谢')).toBe('')
   expect(openings).toHaveLength(12)
   expect(new Set(outings.map(m=>m.title)).size).toBe(28)
-  for(let day=0;day<90;day++)expect(exercises.dialogue.materials[initialChoice(3,day)]).toBeDefined()
+  for(let day=0;day<dailyCount;day++)expect(exercises.dialogue.materials[initialChoice(3,day)]).toBeDefined()
 })
 
 test('daily practice pairs themes and carries a selected reading into one review and record',async({page})=>{
@@ -240,7 +241,8 @@ async function native(page:Page) {
         transcribe(id:number){window.manmanTranscript?.(id,i===1?'我想去南站':'现在在二号线')},
         sampleRate(){return 16000},
         sampleChunk(_slot:number,offset:number){return offset?'':btoa(String.fromCharCode(0).repeat(8000))},
-        forget(){},clearClips(){},clear(){ear=0;Reflect.set(window,'ear',0)},silence(){},replay(){},settings(){},
+        forget(){},clearClips(){},clear(){ear=0;Reflect.set(window,'ear',0)},silence(){},
+        replay(id:number,slot:number,monitor:number){Reflect.set(window,'replay',{id,slot,monitor})},settings(){},
       },
       ManmanChat:{
         status(){return 'ready'},
@@ -338,9 +340,20 @@ test('live monitoring stops when leaving for review and the recording remains av
   await page.locator('.recording').click()
   await expect(button(page,'播放录音')).toBeVisible()
   await expect(button(page,'关闭耳返')).toBeVisible()
+  const monitor=await earId(page)
   await click(page,'播放录音')
-  expect(await page.evaluate(()=>Reflect.get(window,'ear'))).toBe(0)
+  expect(monitor).toBeGreaterThan(0)
+  expect(await earId(page)).toBe(monitor)
+  const replay=await page.evaluate(()=>Reflect.get(window,'replay'))
+  expect(replay.monitor).toBe(monitor)
+  await expect(page.getByRole('status')).toContainText('恢复耳返')
+  await page.evaluate(id=>window.manmanAudioEvent?.(id,'ended',0),replay.id)
+  await expect(button(page,'播放录音')).toBeVisible()
+  expect(await earId(page)).toBe(monitor)
+  await expect(page.getByLabel('耳返延迟')).toHaveValue('120')
+  await click(page,'播放录音')
   await click(page,'停止回听')
+  expect(await earId(page)).toBe(monitor)
   await expect(button(page,'关闭耳返')).toBeVisible()
   await click(page,'结束本项')
   expect(await page.evaluate(()=>Reflect.get(window,'ear'))).toBe(0)
@@ -470,7 +483,9 @@ test('Android recreation restores the article, turns and review, never an active
   await page.locator('.material-list button').first().click()
   await click(page,'展开全文')
   await click(page,'7–8 字')
-  await expect(page.locator('.choose-material')).toHaveText('换乘通道的琴声')
+  const title=await page.locator('.choose-material').innerText()
+  expect(title).not.toBe('巷口的煎饼')
+  const index=exercises.phrasing.materials.findIndex(m=>m.title===title)
   const passage=await page.locator('.sentence').innerText()
   await click(page,'开启耳返')
   await lifecycle(page,'pagehide')
@@ -480,7 +495,7 @@ test('Android recreation restores the article, turns and review, never an active
   await expect(button(page,'7–8 字')).toHaveAttribute('aria-pressed','true')
   await expect(button(page,'开启耳返')).toBeVisible()
   await click(page,'进入对话')
-  await expect(page.locator('.theirs')).toContainText('南站')
+  await expect(page.locator('.theirs')).toHaveText(exercises.dialogue.materials[index].prompts[1])
   await click(page,'语音回答')
   await click(page,'发送')
   await expect(page.locator('.mine')).toHaveCount(1)
@@ -510,6 +525,24 @@ test('Android recreation restores the article, turns and review, never an active
   await page.reload()
   await click(page,'查看记录')
   await expect(page.locator('.entry')).toHaveCount(1)
+})
+
+test('an old conversation stays on its original scene after new reading pairs are inserted',async({page})=>{
+  await native(page)
+  await enter(page,2)
+  const saved=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('manmanshuo-v1-in-progress')!))
+  delete saved.pairedCount
+  saved.index=90
+  delete saved.chat
+  await page.addInitScript(progress=>{
+    sessionStorage.setItem('manmanshuo-v1-in-progress',JSON.stringify(progress))
+  },saved)
+  await page.reload()
+  await expect(page.locator('.choose-material')).toHaveText('咖啡店点单')
+  await click(page,'返回朗读')
+  await expect(page.locator('.choose-material')).toHaveText(saved.readTitle)
+  await click(page,'进入对话')
+  await expect(page.locator('.choose-material')).toHaveText('咖啡店点单')
 })
 
 test('daily back restores the original reading and a separately selected conversation across restart',async({page})=>{

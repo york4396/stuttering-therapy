@@ -46,6 +46,7 @@ public final class NativeAudio {
     private int epoch;
     private volatile int generation;
     private int playback;
+    private volatile HeadsetReplay headsetReplay;
     private CaptureSession.Request permissionRequest;
     private CaptureSession capture;
     private boolean closed;
@@ -67,21 +68,29 @@ public final class NativeAudio {
 
     private void event(int id, String state) { event(id, state, 0); }
 
-    @JavascriptInterface public void replay(int id, int slot) {
+    @JavascriptInterface public void replay(int id, int slot, int monitorId) {
         activity.runOnUiThread(() -> {
             Clip clip = clips.get(slot);
             if (clip == null || !foreground || closed) { event(id,"playError"); return; }
-            play(id, clip);
+            play(id, clip, monitorId);
         });
     }
 
-    private void play(int id, Clip recording) {
+    private void play(int id, Clip recording, int monitorId) {
         stopOutput();
-        if (capture!=null && capture.active()) { event(id,"busy");return; }
-        if (manager.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) {
-            event(id,"volume");
+        if (monitorId!=0) {
+            // Keep the verified headphone route. Switching SCO back to the media
+            // stream can take time and its volume is independent of this route.
+            CaptureSession.Request ear=capture==null?null:capture.monitor;
+            if(ear==null || ear.id!=monitorId || capture.closed() || capture.recording!=null) {
+                event(id,"playError");
+                return;
+            }
+            playback=id;
+            headsetReplay=new HeadsetReplay(generation,recording.pcm,recording.count,recording.rate,recording.gain);
             return;
         }
+        if (capture!=null && capture.active()) { event(id,"busy");return; }
         final int task = generation;
         playback = id;
         // Wait for the duplex Bluetooth channel to be released before media playback.
@@ -153,8 +162,20 @@ public final class NativeAudio {
         }
     }
 
+    private void finishHeadsetReplay(HeadsetReplay replay, String status) {
+        if(replay==null)return;
+        activity.runOnUiThread(()->{
+            if(headsetReplay!=replay || generation!=replay.generation)return;
+            headsetReplay=null;
+            int id=playback;
+            playback=0;
+            event(id,status);
+        });
+    }
+
     private void stopOutput() {
         generation++;
+        headsetReplay=null;
         if (playback != 0) event(playback,"ended");
         playback = 0;
     }
@@ -393,6 +414,7 @@ public final class NativeAudio {
                             notifyInput(ear.id,input);
                         } catch(RuntimeException e) {
                             call.finish(ear);
+                            finishHeadsetReplay(headsetReplay,"playError");
                             report(ear,"headphones");
                             continue;
                         }
@@ -419,11 +441,15 @@ public final class NativeAudio {
                 }
                 if(take!=null)take.append(block,n);
                 if(monitor!=null && ear==call.monitor) {
-                    try { monitor.write(block,n,ear.delay); }
-                    catch(RuntimeException e) {
+                    HeadsetReplay replay=headsetReplay;
+                    try {
+                        int written=monitor.write(block,n,ear.delay,replay);
+                        if(replay!=null && replay.advance(written,rate))finishHeadsetReplay(replay,"ended");
+                    } catch(RuntimeException e) {
                         monitor.close();
                         monitor=null;
                         call.finish(ear);
+                        finishHeadsetReplay(headsetReplay,"playError");
                         report(ear,"headphones");
                     }
                 }
@@ -434,6 +460,7 @@ public final class NativeAudio {
             failure="interrupted";
         } finally {
             call.close();
+            if(call.monitor!=null)finishHeadsetReplay(headsetReplay,"playError");
             if(monitor!=null)monitor.close();
             releaseMic(mic);
             route.close();
@@ -446,7 +473,11 @@ public final class NativeAudio {
         activity.runOnUiThread(() -> {
             if(speech!=null) speech.cancelSpeech(id);
             if(permissionRequest!=null && id==permissionRequest.id)permissionRequest=null;
-            if(capture!=null)capture.stop(id);
+            if(capture!=null) {
+                CaptureSession.Request ear=capture.monitor;
+                if(headsetReplay!=null && ear!=null && ear.id==id)stopOutput();
+                capture.stop(id);
+            }
         });
     }
 

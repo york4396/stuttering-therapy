@@ -45,7 +45,7 @@ function App() {
   const navigate = (key: Page) => { setNotice(''); setPage(key); window.scrollTo(0,0) }
   function start(id:string,index?:number,stage?:Stage,daily=false) {
     setNotice('')
-    setPractice({id,stage,daily,index:index??initialChoice(stage,dayIndex(now))})
+    setPractice({id,stage,daily,index:index??initialChoice(stage,dayIndex(new Date()))})
   }
   async function erase(id?:string) {
     try {

@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { readFileSync } from 'node:fs'
 import { exercises, materialCount } from '../src/content'
-import { dayIndex, dailyCount, themes, classics } from '../src/materials'
+import { dayIndex, dailyCount, practiceOrder, themes, classics } from '../src/materials'
 import { dayKey, weekDays } from '../src/data'
 
 const btn = (page: Page,name: string) => page.getByRole('button',{name,exact:true})
@@ -284,20 +284,31 @@ test('three reading lengths change passages, keep words and preserve the current
   await expect(btn(page,'7–8 字')).toHaveAttribute('aria-pressed','true')
   expect(markPhrases('公交车今天来了。',0)).toContain('公交车')
 })
-test('493 coherent sets, including 90 distinct recommendations in each lesson',()=>{
-  expect(materialCount).toBe(493)
-  expect(dailyCount).toBe(90)
+test('583 coherent sets, including 108 distinct recommendations in each lesson',()=>{
+  expect(materialCount).toBe(583)
+  expect(dailyCount).toBe(108)
   const start = new Date(2026,11,14)
-  const cycle = Array.from({length:90},(_,d)=>dayIndex(new Date(2026,11,14+d)))
-  expect(new Set(cycle).size).toBe(90)
-  expect(dayIndex(new Date(2026,11,104))).toBe(dayIndex(start))
-  expect(dayIndex(new Date(2026,11,13))).toBe(89)
+  const cycle = Array.from({length:dailyCount},(_,d)=>dayIndex(new Date(2026,11,14+d)))
+  expect(new Set(cycle).size).toBe(108)
+  for(const offset of [-dailyCount,0,dailyCount]) {
+    const sequence=Array.from({length:dailyCount},(_,d)=>dayIndex(new Date(2026,11,14+d+offset)))
+    expect(new Set(sequence).size).toBe(dailyCount)
+    expect(sequence.every((v,i)=>!i||v%themes.length!==sequence[i-1]%themes.length)).toBeTruthy()
+    if(offset)expect(sequence).not.toEqual(cycle)
+  }
+  for(const size of [dailyCount,exercises.phrasing.materials.length,exercises.dialogue.materials.length]) {
+    const order=practiceOrder(start,size)
+    expect(order[0]).toBe(dayIndex(start))
+    expect(order).toEqual(practiceOrder(new Date(2026,11,14,23,59),size))
+    expect([...order].sort((a,b)=>a-b)).toEqual(Array.from({length:size},(_,i)=>i))
+    expect(order.slice(1)).not.toEqual(practiceOrder(new Date(2026,11,15),size).slice(1))
+  }
   for (const [id,ex] of Object.entries(exercises)) {
     const items = ex.materials
     expect(items.filter(m=>m.topic===classics)).toHaveLength(id==='dialogue'?4:3)
     expect(new Set(items.map(m=>m.title)).size).toBe(items.length)
     expect(new Set(items.map(m=>m.prompts.join('/'))).size).toBe(items.length)
-    for(const topic of themes) expect(items.filter(m=>m.topic===topic)).toHaveLength(id==='dialogue'?13:10)
+    for(const topic of themes) expect(items.filter(m=>m.topic===topic)).toHaveLength(id==='dialogue'?15:12)
     for(const m of items) {
       expect(m.prompts).toHaveLength(ex.steps.length)
       expect([m.title,m.scene,m.topic,m.preview,...m.prompts].every(line=>line.trim().length>0)).toBe(true)
@@ -325,24 +336,29 @@ test('493 coherent sets, including 90 distinct recommendations in each lesson',(
 test('daily theme changes at local midnight even without a saved record', async({page})=>{
   await page.clock.install({time:new Date('2026-12-14T23:59:30+08:00')})
   await home(page)
-  await expect(page.locator('.today-plan')).toContainText('早餐摊买煎饼')
+  const [first,second]=practiceOrder(new Date(2026,11,14),dailyCount)
+  const tomorrow=dayIndex(new Date(2026,11,15))
+  const reading=(index:number)=>exercises.phrasing.materials[index].title
+  await expect(page.locator('.today-plan')).toContainText(exercises.dialogue.materials[first].title)
   await go(page,'开始练习')
-  await expect(page.locator('.choose-material')).toHaveText('巷口的煎饼')
+  await expect(page.locator('.choose-material')).toHaveText(reading(first))
+  await expect(page.locator('.passage').getByRole('button',{name:'展开全文'})).toBeVisible()
+  await expect(page.locator('.practice-bottom')).not.toContainText('展开全文')
   await go(page,'展开全文')
   await go(page,'下一组')
   await expect(btn(page,'展开全文')).toBeVisible()
-  await expect(page.locator('.choose-material')).toHaveText('换乘通道的琴声')
+  await expect(page.locator('.choose-material')).toHaveText(reading(second))
   await go(page,'退出练习')
   await go(page,'放弃并退出')
   await go(page,'开始练习')
-  await expect(page.locator('.choose-material')).toHaveText('巷口的煎饼')
+  await expect(page.locator('.choose-material')).toHaveText(reading(first))
   await page.clock.runFor(43000)
-  await expect(page.locator('.choose-material')).toHaveText('巷口的煎饼')
+  await expect(page.locator('.choose-material')).toHaveText(reading(first))
   await go(page,'退出练习')
   await go(page,'放弃并退出')
-  await expect(page.locator('.today-plan')).toContainText('地铁站换乘')
+  await expect(page.locator('.today-plan')).toContainText(exercises.dialogue.materials[tomorrow].title)
   await go(page,'开始练习')
-  await expect(page.locator('.choose-material')).toHaveText('换乘通道的琴声')
+  await expect(page.locator('.choose-material')).toHaveText(reading(tomorrow))
 })
 test('mobile keyword and topic filters, selecting a scenario, supported response and legacy history', async({page})=>{
   await page.setViewportSize({width:350,height:700})
@@ -353,11 +369,11 @@ test('mobile keyword and topic filters, selecting a scenario, supported response
   await page.reload()
   await go(page,'练习库')
   await go(page,'查找素材')
-  await expect(page.getByRole('status')).toHaveText('共 493 组')
+  await expect(page.getByRole('status')).toHaveText('共 583 组')
   await page.getByLabel('筛选主题').selectOption('快递购物')
-  await expect(page.getByRole('status')).toHaveText('共 53 组')
+  await expect(page.getByRole('status')).toHaveText('共 63 组')
   await page.getByLabel('筛选练习').selectOption('support')
-  await expect(page.getByRole('status')).toHaveText('共 10 组')
+  await expect(page.getByRole('status')).toHaveText('共 12 组')
   await page.getByLabel('搜索素材').fill('找不到的主题')
   await go(page,'清除筛选')
   await page.getByLabel('搜索素材').fill('表达需要 快递驿站')

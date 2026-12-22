@@ -6,15 +6,48 @@ import { words } from './words'
 
 export const themes = ['三餐买菜', '通勤出行', '快递购物', '小区生活', '工作沟通', '公共服务', '亲友往来', '家乡节庆', '学习休闲']
 export const classics = '经典素材'
-export const dailyCount = themes.length * 10
+const perTheme = readings[0].length
+export const dailyCount = themes.length * perTheme
 export type Material = { title: string; topic: string; scene: string; prompts: string[]; preview: string }
 
-// Compute the local calendar day independently of elapsed hours or number of records.
-// The same index always addresses all five parts of the same scene.
-export function dayIndex(date: Date) {
-  const day = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
-  const offset = (day - Date.UTC(2026, 11, 14)) / 86400000
-  return ((offset % dailyCount) + dailyCount) % dailyCount
+// Use local calendar dates, independent of time of day, elapsed hours and saved records.
+function calendarDay(date:Date) {
+  return (Date.UTC(date.getFullYear(),date.getMonth(),date.getDate()) - Date.UTC(2026,11,14)) / 86400000
+}
+
+// Seeded Fisher–Yates. Shuffle indices, never the catalog referenced by saved sessions.
+function shuffled(count:number,seed:number) {
+  const order=Array.from({length:count},(_,i)=>i)
+  for(let i=count-1;i>0;i--){
+    seed=(seed+0x6d2b79f5)|0
+    let bits=Math.imul(seed^(seed>>>15),1|seed)
+    bits^=bits+Math.imul(bits^(bits>>>7),61|bits)
+    const j=((bits^(bits>>>14))>>>0)%(i+1)
+    ;[order[i],order[j]]=[order[j],order[i]]
+  }
+  return order
+}
+
+export function dayIndex(date:Date) {
+  const day=calendarDay(date)
+  const block=Math.floor(day/themes.length)
+  // Each block visits every theme once, with a new order and no adjacent repeats.
+  const groups=shuffled(themes.length,block)
+  if(groups[0]===shuffled(themes.length,block-1).at(-1)){
+    [groups[0],groups[1]]=[groups[1],groups[0]]
+  }
+  const group=groups[day-block*themes.length]
+  const cycle=Math.floor(block/perTheme)
+  const rows=shuffled(perTheme,cycle*themes.length+group+0x5123)
+  return rows[block-cycle*perTheme]*themes.length+group
+}
+
+export function practiceOrder(date:Date,count:number) {
+  const first=dayIndex(date)
+  const order=shuffled(count,calendarDay(date)+0x9172)
+  const at=order.indexOf(first)
+  if(at>0)[order[0],order[at]]=[order[at],order[0]]
+  return order
 }
 
 const retell = [

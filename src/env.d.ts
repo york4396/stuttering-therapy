@@ -27,7 +27,7 @@ interface Window {
     sampleChunk?: (slot:number, offset:number)=>string
     record: (token: number, slot: number) => void
     stop: (token: number) => void
-    replay: (token: number, slot: number) => void
+    replay: (token: number, slot: number, monitor: number) => void
     clearClips: () => void
     clear: () => void
     settings: () => void
