@@ -1,3 +1,5 @@
+import { classicalPassages } from './materials/readings'
+import { plainReading } from './materials/phrases'
 import { exercises } from './content'
 import { topics } from './materials/topics'
 import { type Material } from './materials'
@@ -13,23 +15,12 @@ export const stages = [
 export type Stage = 0|1|2|3|4|5
 export const validStage = (v:number):v is Stage=>Number.isInteger(v)&&v>=0&&v<stages.length
 
-const passages = [
-  ['小石潭记','从小丘西行百二十步，隔篁竹，闻水声，如鸣珮环，心乐之。','水声','你在什么地方听过好听的水声？'],
-  ['桃花源记','忽逢桃花林，夹岸数百步，中无杂树，芳草鲜美，落英缤纷。','桃花','春天你想去哪里走一走？'],
-  ['陋室铭','山不在高，有仙则名。水不在深，有龙则灵。','山水','你更喜欢爬山还是看海？'],
-  ['记承天寺夜游','庭下如积水空明，水中藻、荇交横，盖竹柏影也。','月光','晚上散步时，你见到了什么？'],
-  ['爱莲说','予独爱莲之出淤泥而不染，濯清涟而不妖。','莲花','闻到花香时，你会想起谁？'],
-  ['岳阳楼记','沙鸥翔集，锦鳞游泳，岸芷汀兰，郁郁青青。','湖边','在湖边坐一会儿，你会看什么？'],
-  ['兰亭集序','是日也，天朗气清，惠风和畅。','春风','天气好时，你想约谁出门？'],
-  ['醉翁亭记','野芳发而幽香，佳木秀而繁阴。','树荫','夏天你喜欢去哪儿乘凉？'],
-  ['论语','有朋自远方来，不亦乐乎？','朋友','外地的朋友来了，你会带他去哪？'],
-  ['观沧海','水何澹澹，山岛竦峙。树木丛生，百草丰茂。','大海','你记忆里的海是什么样？'],
-  ['山中与裴秀才迪书','寒山远火，明灭林外。深巷寒犬，吠声如豹。','灯火','夜里从窗户望出去，你看见什么？'],
-  ['归去来兮辞','云无心以出岫，鸟倦飞而知还。','回家','回到家你想先做什么？'],
-]
-export const openings:Material[]=passages.map(([title,passage,word,question])=>({
-  title,scene:title,topic:'古文短读',preview:passage,prompts:[passage,passage,word,question],
-}))
+export const openings:Material[]=classicalPassages.map(([title,marked,word,question])=>{
+  const passage=plainReading(marked)
+  return {
+    title,scene:title,topic:'古文短读',preview:passage,prompts:[passage,passage,word,question],
+  }
+})
 
 const tasks = [
   ['家人','问问今天吃了什么，分享一下自己的一餐。','说一件今天碰到的小事，听听对方怎么想。','商量周末要不要一起吃饭。','问问最近睡得怎么样，等对方说完。','聊一聊家里最近要添置的东西。','问一道家常菜的做法，确认一个步骤。','分享一张老照片，说说你记得的场景。'],

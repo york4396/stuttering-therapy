@@ -1,28 +1,28 @@
-import { phrases } from './materials/phrases'
+import { joinKnownGroups, markedClause, plainReading } from './materials/phrases'
 // Keep stored IDs stable. ID 1 was the old 5–6 character reading option.
 export const rhythms = [[0,'2–3 字'],[2,'7–8 字'],[3,'自然读']] as const
-const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter('zh-CN',{granularity:'word'}) : null
+// Only unannotated text needs a tokenizer. Never cut an unknown word into
+// individual characters when an older WebView has no Chinese segmentation.
+let segmenter: Intl.Segmenter | undefined
+function tokenize(text:string) {
+  if(typeof Intl.Segmenter!=='function')return [text]
+  const tokenizer = segmenter ??= new Intl.Segmenter('zh-CN',{granularity:'word'})
+  return text.split(/([零一二三四五六七八九十百两0-9]+号线|[东西南北]站)/u)
+    .flatMap((part,i)=>i%2 ? [part] : joinKnownGroups(Array.from(tokenizer.segment(part),s=>s.segment)))
+}
 
-// Prefer whole words and natural boundaries. A name or a number can exceed the target.
-function divide(text: string, max: number) {
-  const words:string[] = []
-  const boundaries = new Map<number,string>()
-  if (segmenter) for (const item of segmenter.segment(text)) boundaries.set(item.index,item.segment)
-  for (let i=0; i<text.length;) {
-    let word = text.slice(i).match(/^(?:[零一二三四五六七八九十百两0-9]+号线|[东西南北]站|现在|想要|今天|早上|同事|高铁|明天|豆浆|清蒸|鲈鱼)/)?.[0]??''
-    for (let n=Math.min(5,text.length-i); !word&&n>=2; --n) {
-      const candidate = text.slice(i,i+n)
-      if (phrases.has(candidate)) { word=candidate; break }
-    }
-    if (!word) {
-      const fallback = boundaries.get(i)
-      const startsNextWord = [2,3,4].some(n=>phrases.has(text.slice(i+1,i+1+n)))
-      word = fallback && !startsNextWord ? fallback : String.fromCodePoint(text.codePointAt(i)!)
-    }
-    words.push(word)
-    i += word.length
+function divide(text: string, max: number): string {
+  const marked=markedClause(text)
+  if(marked && max===3)return marked.replace(/\|+/g,' / ')
+  if(marked && max===8)return plainReading(marked.replaceAll('||',' / '))
+  // In new text the tokenizer may treat each quote as a freestanding word.
+  // Keep the marks attached to the quoted text, even in short-word mode.
+  if(!marked && /[“”]/u.test(text)){
+    return text.replace(/[\p{L}\p{M}\p{N}]+/gu,part=>divide(part,max))
   }
+  const words=marked?.split(/\|+/) ?? tokenize(text)
   if(max===2)return words.join(' / ')
+  // Longer rhythms may only remove reviewed breaks, never add new ones.
   const cost = Array<number>(words.length+1).fill(Infinity)
   const next: number[] = []
   cost[words.length] = 0
@@ -48,5 +48,5 @@ export function markPhrases(text: string, rhythm: number, classical=false) {
   if(max===1 || (classical&&max===2)) return clean.replace(/[\p{Script=Han}]+/gu, part=>
     (max===1 ? Array.from(part) : part.match(/.{1,2}/gu)!).join(' / '))
   if (!max) return clean
-  return clean.replace(/[\p{L}\p{M}\p{N}]+/gu, clause => divide(clause,max))
+  return clean.replace(/[\p{L}\p{M}\p{N}“”]+/gu, clause => divide(clause,max))
 }

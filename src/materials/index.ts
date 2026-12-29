@@ -1,6 +1,7 @@
 import { topics } from './topics'
 import { continuations } from './continuations'
 import { dialogues } from './dialogues'
+import { plainReading } from './phrases'
 import { readings } from './readings'
 import { words } from './words'
 
@@ -75,7 +76,7 @@ function sceneForDay(index: number): Record<string, Material> {
   return {
     contact: pack(lip, line, lip[0], lip, brief, line),
     dialogue: pack(scene, question, open, question, reply, ending),
-    phrasing: pack(title, first.replaceAll(' / ', ''), ...passage(title,[first,second,third,last])),
+    phrasing: pack(title, plainReading(first).replaceAll(' / ', ''), ...passage(title,[first,second,third,last])),
     story: pack(title, cue, cue, expand, memory, retell[(row + group) % retell.length]),
     support: pack(scene, request, interruption, request, reply),
   }
@@ -85,7 +86,7 @@ function passage(title: string, parts: string[]) {
   const opening = parts.slice(0,-1).join('').replace(/([。！？，]?)\s*\/\s*/g,(_,mark) => mark || '，')
   const rest = parts.at(-1)! + continuations[title]
   const full = opening + '\n' + rest
-  return [opening, rest, full]
+  return [opening, rest, full].map(plainReading)
 }
 
 const days = Array.from({length: dailyCount}, (_, index) => sceneForDay(index))
@@ -93,7 +94,7 @@ export function materialList(id: string, original: {sets: string[], steps: {prom
   const legacy = original.sets.map((title,i) => {
     const base = original.steps.map(s => s.prompts[i])
     const prompts = id === 'phrasing' ? passage(title,base) : base
-    return {title, topic: classics, scene: title, prompts, preview: base[id === 'contact' ? 3 : id === 'dialogue' ? 1 : 0].replaceAll(' / ','')}
+    return {title, topic: classics, scene: title, prompts, preview: plainReading(base[id === 'contact' ? 3 : id === 'dialogue' ? 1 : 0]).replaceAll(' / ','')}
   })
   const extra = id === 'dialogue' ? topics.map(([group,title,question,cue,follow]) => ({
     title, scene:title, topic:themes[group], preview:question, prompts:[title,question,cue,follow],

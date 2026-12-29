@@ -1,3 +1,4 @@
+import { classicReadings } from './materials/readings'
 import { materialList, type Material } from './materials'
 type OriginalExercise = {
   name: string
@@ -14,9 +15,9 @@ const originals: Record<string, OriginalExercise> = {
     name: '分句朗读', intro: '从短词组读到完整段落，随时调整停顿', group: '朗读表达', minutes: 6, art: 1,
     sets: ['湖边散步', '周末来信', '一杯热茶'],
     steps: [
-      { title: '先读开头', hint: '从两三个字一组开始。斜线处可以稍作停顿，按自己的节奏读。', prompts: ['清晨 / 我来到湖边。', '周末 / 我收到一封信。', '午后 / 我泡了一杯茶。'] },
-      { title: '接着读下去', hint: '试试七八个字一组，按舒服的节奏读。', prompts: ['远处的山 / 还笼着一层薄雾。我沿着湖岸往前走。/ 风吹过树梢，/ 一只小鸟飞向了对岸。', '信封的右上角 / 贴着一张小小的邮票。我慢慢展开信纸。/ 好久不见的朋友，/ 邀请我春天一起去看花。', '阳光透过窗帘 / 落在木桌上。茶叶在杯子里舒展开来。/ 我捧起杯子，/ 闻到了一阵淡淡的清香。'] },
-      { title: '读一遍全文', hint: '去掉斜线，试着按自己的习惯读完这篇文章。', prompts: ['再往前走一小段，就能看到一座木桥。桥上有人在静静地看风景。', '我拿出纸和笔，写下最近的生活。我已经开始期待下一次见面了。', '这一刻很安静。我把书翻到昨天读过的那一页，继续读了起来。'] },
+      { title: '先读开头', hint: '从两三个字一组开始。斜线处可以稍作停顿，按自己的节奏读。', prompts: classicReadings[0] },
+      { title: '接着读下去', hint: '试试七八个字一组，按舒服的节奏读。', prompts: classicReadings[1] },
+      { title: '读一遍全文', hint: '去掉斜线，试着按自己的习惯读完这篇文章。', prompts: classicReadings[2] },
     ],
     transfer: '下次发语音消息时，可以先说一件事，停一下，再说下一件。'
   },

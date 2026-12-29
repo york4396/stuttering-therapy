@@ -15,6 +15,8 @@ npm run dev
 
 [练习内容](../src/content.ts) · [日常素材](../src/materials/) · [更多练习](../src/path.ts) · [首页插画](illustration.md)
 
+新增朗读时，在正文和续文中用 `|` 标短组停顿，用 `||` 标长短组共用的停顿。例如 `妹妹|拿手机||拍了|好几次`。优先保留完整词语和数量短语，标点处不用加标记。运行 `npm test` 检查全文、预览、搜索和各档分组。
+
 ## 安卓构建
 
 使用 JDK 17、Gradle 8.13、Android SDK Platform 36 和 Build Tools 35.0.0。设置 `ANDROID_HOME` 或复用 `.android-build/sdk`。
